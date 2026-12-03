@@ -10,14 +10,17 @@ trap 'rm -rf "$keydir"' EXIT
 export KEYDIR="$keydir"
 if [[ -n "${ANDROID_SIGNING:-}" ]]; then
   python3 - <<'PY'
-import base64, json, os
+import base64, json, os, re
 from pathlib import Path
 d = Path(os.environ["KEYDIR"])
-c = json.loads(os.environ["ANDROID_SIGNING"])
+# A secret pasted through a web form can pick up line breaks anywhere, even
+# inside a key name, so all whitespace is removed before parsing. (Aliases
+# and passwords therefore must not contain spaces.)
+c = json.loads(re.sub(r"\s", "", os.environ["ANDROID_SIGNING"]))
 (d / "key").write_bytes(base64.b64decode("".join(c["keystore_base64"].split()), validate=True))
-(d / "alias").write_text(c["alias"])
-(d / "store").write_text(c["store_password"])
-(d / "pass").write_text(c.get("key_password", c["store_password"]))
+(d / "alias").write_text(c["alias"].strip())
+(d / "store").write_text(c["store_password"].strip())
+(d / "pass").write_text(c.get("key_password", c["store_password"]).strip())
 PY
 else
   echo "::warning::ANDROID_SIGNING is not set; signing with a throwaway key."
