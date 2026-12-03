@@ -52,5 +52,9 @@ tools_dir=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -
 "$godot" --headless --export-release Android "$work/raw.apk"
 "$tools_dir/zipalign" -P 16 -f 4 "$work/raw.apk" build/unsigned/MiniWorld-unsigned.apk
 "$tools_dir/aapt" dump badging build/unsigned/MiniWorld-unsigned.apk | grep -Fq "package: name='com.jjongjjongs.miniworld'"
+# The in-app updater needs these to download and hand the APK to the installer.
+for perm in INTERNET REQUEST_INSTALL_PACKAGES; do
+  "$tools_dir/aapt" dump permissions build/unsigned/MiniWorld-unsigned.apk | grep -Fq "android.permission.$perm"
+done
 "$godot" --headless --export-release Web build/web/index.html
 test -s build/web/index.wasm
