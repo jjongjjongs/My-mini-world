@@ -8,6 +8,9 @@ const JUMP := 6.2
 const WALK := 2.4
 const RUN := 4.6
 
+static var blob_shared: QuadMesh
+var blob: MeshInstance3D
+var floor_y := 0.0
 var avatar: Avatar
 var nickname := ""
 var tag: Label3D
@@ -33,11 +36,42 @@ func setup(name_: String, look: Dictionary) -> void:
 	avatar = Avatar.new()
 	add_child(avatar)
 	avatar.apply_look(look)
+	blob = MeshInstance3D.new()
+	blob.mesh = blob_mesh()
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blob.position.y = 0.05
+	add_child(blob)
 	tag = make_label(name_, 40, Color(1, 1, 1), Color(0.3, 0.25, 0.4))
 	bubble = make_label("", 36, Color(0.2, 0.18, 0.25), Color(1, 1, 1))
 	bubble.outline_size = 22
 	bubble.visible = false
 	place_labels()
+
+
+## A soft dark disc under the feet: residents use this instead of real
+## shadows, which cost a draw per body part.
+static func blob_mesh() -> QuadMesh:
+	if blob_shared == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.15, 0.12, 0.2, 0.42))
+		g.set_color(1, Color(0.15, 0.12, 0.2, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 64
+		tex.height = 64
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = tex
+		m.render_priority = -1
+		blob_shared = QuadMesh.new()
+		blob_shared.size = Vector2(0.75, 0.75)
+		blob_shared.orientation = PlaneMesh.FACE_Y
+		blob_shared.material = m
+	return blob_shared
 
 
 func make_label(text: String, size: int, color: Color, outline: Color) -> Label3D:
@@ -134,6 +168,13 @@ func _physics_process(delta: float) -> void:
 	rotation.y = yaw
 	avatar.speed = hv.length()
 	avatar.airborne = not is_on_floor()
+	# Keep the blob on the ground while jumping, shrinking with height.
+	if is_on_floor():
+		floor_y = global_position.y
+	var above := global_position.y - floor_y
+	blob.position.y = 0.05 - above
+	blob.scale = Vector3.ONE * clampf(1.0 - above * 0.25, 0.4, 1.0)
+	blob.visible = above < 6.0
 
 
 func jump() -> void:

@@ -143,6 +143,7 @@ func go_to(where: String, kind := "") -> void:
 			add_child(level)
 			level.build_plaza()
 			spawn_npcs()
+			Townsfolk.warm_glyphs(get_tree())
 			env.fog_enabled = true
 		"home":
 			var h := Home.new()

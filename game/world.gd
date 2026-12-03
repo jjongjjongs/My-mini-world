@@ -96,6 +96,39 @@ static func textured(tex: Texture2D, scale: float, key: String, roughness := 0.9
 	return m
 
 
+## Combines the level's still meshes into one mesh per material in each
+## `cell`-metre square of ground, so the plaza draws in a few dozen calls
+## instead of hundreds. Squares keep camera culling working.
+func merge_static(cell := 16.0) -> void:
+	var groups := {}
+	for c in get_children():
+		if not c is MeshInstance3D or c == water or c.get_child_count() > 0:
+			continue
+		var mi := c as MeshInstance3D
+		if mi.material_override == null or mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		var key := "%d_%d_%d_%d" % [floori(mi.position.x / cell), floori(mi.position.z / cell),
+			mi.material_override.get_instance_id(), mi.cast_shadow]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(mi)
+	for key in groups:
+		var list: Array = groups[key]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		for mi: MeshInstance3D in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var out := MeshInstance3D.new()
+		out.mesh = st.commit()
+		out.material_override = (list[0] as MeshInstance3D).material_override
+		out.cast_shadow = (list[0] as MeshInstance3D).cast_shadow
+		add_child(out)
+		for mi: MeshInstance3D in list:
+			remove_child(mi)
+			mi.free()
+
+
 func mesh_at(parent: Node3D, mesh: Mesh, material: Material, pos: Vector3, rot := Basis.IDENTITY,
 		size := Vector3.ONE, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -447,6 +480,7 @@ func build_plaza() -> void:
 		placed += 1
 	flowers(rng, 400, 9.8, ISLAND_R - 1.0, avoid)
 	add_clouds(rng, 10, 70.0, 22.0)
+	merge_static()
 	for k in 24:
 		var a := TAU * k / 24.0
 		wander.append(Vector3(sin(a), 0, -cos(a)) * (4.0 + (k % 3) * 2.0))

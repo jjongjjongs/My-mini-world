@@ -22,6 +22,11 @@ const REPLIES := [
 	[["ㅋㅋ", "ㅎㅎ", "lol"], ["ㅋㅋㅋ", "히히"]],
 ]
 
+## Lines said by `notice`, listed here so their glyphs can be prepared early.
+const GREETINGS := ["안녕! 처음 보는 얼굴이네", "%s 안녕~!", "어서 와, 미니월드야!"]
+
+static var warmed := false
+
 var world: World
 var rng := RandomNumberGenerator.new()
 var target := Vector3.ZERO
@@ -30,6 +35,37 @@ var timer := 0.0
 var stuck := 0.0
 var last_pos := Vector3.ZERO
 var greeted := {}
+
+
+## Every character residents can say, plus their names.
+static func all_text() -> String:
+	var parts: Array = NAMES + IDLE_LINES + GREETINGS
+	for r in REPLIES:
+		parts += r[1]
+	return "".join(parts)
+
+
+## Draws the glyphs of everything residents say into the font cache ahead of
+## time, a few per frame, so a new speech bubble does not stall the frame
+## while its Hangul glyphs are rasterised. Once per session.
+static func warm_glyphs(tree: SceneTree) -> void:
+	if warmed:
+		return
+	warmed = true
+	var font := World.FONT as FontFile
+	if font == null:
+		return
+	var seen := {}
+	for ch in all_text():
+		seen[ch.unicode_at(0)] = true
+	var k := 0
+	for code: int in seen:
+		# Bubble text (36 px, outline 22) and name tags (40 px, outline 12).
+		for size: Vector2i in [Vector2i(36, 0), Vector2i(36, 22), Vector2i(40, 0), Vector2i(40, 12)]:
+			font.render_glyph(0, size, font.get_glyph_index(size.x, code, 0))
+		k += 1
+		if k % 6 == 0:
+			await tree.process_frame
 
 
 func setup_npc(w: World, seed_: int, name_: String) -> void:
@@ -168,4 +204,5 @@ func notice(player: Resident) -> void:
 	play_emote("wave")
 	state = "emote"
 	timer = 2.0
-	say(["안녕! 처음 보는 얼굴이네", "%s 안녕~!" % player.nickname, "어서 와, 미니월드야!"][rng.randi() % 3])
+	var line: String = GREETINGS[rng.randi() % GREETINGS.size()]
+	say(line % player.nickname if line.contains("%s") else line)

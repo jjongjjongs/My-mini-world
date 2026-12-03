@@ -173,6 +173,8 @@ func part(parent: Node3D, mesh: Mesh, material: Material, pos: Vector3, size := 
 	mi.mesh = mesh
 	mi.material_override = material
 	mi.transform = Transform3D(rot * Basis.from_scale(size), pos)
+	# Residents use a round blob shadow (see Resident), which is far cheaper.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -267,6 +269,10 @@ func build() -> void:
 		part(k, sphere(), shoe, Vector3(0, -0.15, -0.025), Vector3(0.07, 0.05, 0.1))
 		part(k, cone(0.072, 0.072, 0.018), mat(Color(0.97, 0.97, 0.95)), Vector3(0, -0.172, -0.025), Vector3(1.0, 1.0, 1.4))
 	merge_parts(rig)
+	# Eyes and mouth are a few pixels across from far away: skip drawing them there.
+	for n in eyes + [mouth]:
+		for c in (n as Node).find_children("*", "MeshInstance3D", true, false):
+			(c as MeshInstance3D).visibility_range_end = 16.0
 
 
 ## Combines each pivot's shapes into one mesh (a surface per material) to keep draw calls low.
@@ -297,6 +303,7 @@ func merge_parts(node: Node) -> void:
 			mi.queue_free()
 	var out := MeshInstance3D.new()
 	out.mesh = combined
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(out)
 
 
@@ -349,6 +356,7 @@ func build_hair(hair: Material) -> void:
 	var shell := MeshInstance3D.new()
 	shell.mesh = hair_shell(shape)
 	shell.material_override = hair
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	head.add_child(shell)
 	var hatted: bool = look.hat in ["cap", "beanie"]
 	match style:
