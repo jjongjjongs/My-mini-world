@@ -98,6 +98,7 @@ static func mat(color: Color, kind := "soft") -> StandardMaterial3D:
 			m.rim = 0.15
 			m.rim_tint = 0.3
 		"hair":
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.roughness = 0.5
 			m.metallic_specular = 0.4
 			m.rim_enabled = true
@@ -237,8 +238,9 @@ func build() -> void:
 	# Head.
 	head = pivot(torso, Vector3(0, HEAD_Y - HIP_Y, 0))
 	part(head, sphere(), skin, Vector3.ZERO, Vector3(HEAD_R, HEAD_R * 0.96, HEAD_R * 0.97))
-	for sx in [-1.0, 1.0]:
-		part(head, sphere(), skin, Vector3(HEAD_R * 0.97 * sx, -0.02, 0.0), Vector3(0.035, 0.05, 0.03))
+	if not look.hair in ["bob", "long"]:
+		for sx in [-1.0, 1.0]:
+			part(head, sphere(), skin, Vector3(HEAD_R * 0.97 * sx, -0.02, 0.0), Vector3(0.035, 0.05, 0.03))
 	build_face()
 	build_hair(hair)
 	build_hat()
@@ -325,70 +327,121 @@ func build_face() -> void:
 		on_head(Vector3(0, -0.15, -1.0), -0.01)[0], Vector3(0.018, 0.014, 0.014))
 
 
+## Hair shapes: the hairline as polar angles from the crown (degrees; the eyes
+## sit near 92), bang scallops, how far the side hair flares out, and where
+## the side hair starts (degrees round from the nose).
+const HAIR_SHAPES := {
+	"short": {"front": 64.0, "bangs": 12.0, "side": 94.0, "back": 140.0, "flare": 0.0, "side_from": 48.0},
+	"spiky": {"front": 58.0, "bangs": 20.0, "side": 92.0, "back": 128.0, "flare": 0.0, "side_from": 46.0, "sharp": 3.0},
+	"bob": {"front": 67.0, "bangs": 6.0, "side": 126.0, "back": 126.0, "flare": 0.2, "side_from": 54.0},
+	"twintails": {"front": 64.0, "bangs": 11.0, "side": 92.0, "back": 134.0, "flare": 0.0, "side_from": 48.0},
+	"bun": {"front": 62.0, "bangs": 9.0, "side": 90.0, "back": 124.0, "flare": 0.0, "side_from": 48.0},
+	"long": {"front": 66.0, "bangs": 8.0, "side": 130.0, "back": 132.0, "flare": 0.06, "side_from": 54.0},
+}
+
+
 func build_hair(hair: Material) -> void:
 	var style: String = look.hair
-	var cap_size := Vector3(1.07, 1.02, 1.08) * HEAD_R
-	var cap_pos := Vector3(0, 0.035, 0.035)
-	if style == "bob" or style == "long":
-		cap_size = Vector3(1.12, 1.06, 1.1) * HEAD_R
-		cap_pos = Vector3(0, 0.0, 0.035)
-	part(head, sphere(), hair, cap_pos, cap_size)
-	# Bangs across the forehead.
-	var bangs := [-0.62, -0.3, 0.0, 0.3, 0.62]
-	for k in bangs.size():
-		var x: float = bangs[k]
-		var lift := 0.08 if style in ["bob", "long"] else 0.0
-		var at: Array = on_head(Vector3(x, 0.55 + lift - absf(x) * 0.2, -0.82), 0.0)
-		var size := Vector3(0.1, 0.085 + (0.02 if k % 2 == 0 else 0.0), 0.05)
-		if style == "spiky":
-			size.y *= 0.8
-		part(head, sphere(), hair, at[0], size, at[1] * Basis(Vector3.FORWARD, -x * 0.5))
+	var shape: Dictionary = HAIR_SHAPES.get(style, HAIR_SHAPES.short)
+	var shell := MeshInstance3D.new()
+	shell.mesh = hair_shell(shape)
+	shell.material_override = hair
+	head.add_child(shell)
 	var hatted: bool = look.hat in ["cap", "beanie"]
 	match style:
 		"spiky" when not hatted:
-			for k in 7:
-				var a := TAU * k / 7.0
-				var d := Vector3(cos(a) * 0.55, 0.85, sin(a) * 0.55 + 0.2).normalized()
-				part(head, cone(0.06, 0.0, 0.16), hair, d * HEAD_R * 1.02, Vector3.ONE, Basis(Quaternion(Vector3.UP, d)))
-		"bob":
-			for sx in [-1.0, 1.0]:
-				part(head, sphere(), hair, Vector3(0.2 * sx, -0.12, 0.05), Vector3(0.1, 0.14, 0.18))
-			part(head, sphere(), hair, Vector3(0, -0.12, 0.14), Vector3(0.22, 0.14, 0.13))
+			# Tufts sweeping up and back from the crown.
+			for k in 5:
+				var x := (k - 2) * 0.32
+				var dir := Vector3(x, 0.9 - absf(x) * 0.3, 0.15 + absf(x) * 0.2).normalized()
+				var tip := (dir + Vector3(0, 0.2, 0.9)).normalized()
+				part(head, cone(0.085, 0.0, 0.15), hair, dir * HEAD_R * 1.06 + tip * 0.05, Vector3(1.0, 1.0, 0.5),
+					Basis(Quaternion(Vector3.UP, tip)))
 		"twintails":
 			for sx in [-1.0, 1.0]:
-				var root := Vector3(0.24 * sx, 0.05, 0.1)
-				part(head, sphere(), mat(look.hat_color), root, Vector3(0.04, 0.04, 0.04))
-				part(head, capsule(0.075, 0.36), hair, root + Vector3(0.06 * sx, -0.16, 0.03), Vector3(1.0, 1.0, 0.85),
-					Basis(Vector3.FORWARD, -0.25 * sx))
+				var root := Vector3(0.235 * sx, 0.06, 0.1)
+				part(head, sphere(), mat(look.hat_color), root, Vector3(0.042, 0.042, 0.042))
+				part(head, capsule(0.075, 0.34), hair, root + Vector3(0.07 * sx, -0.15, 0.03), Vector3(1.0, 1.0, 0.85),
+					Basis(Vector3.FORWARD, -0.3 * sx))
+				part(head, sphere(), hair, root + Vector3(0.13 * sx, -0.3, 0.04), Vector3(0.06, 0.06, 0.055))
 		"bun" when not hatted:
 			part(head, sphere(), hair, Vector3(0, 0.27, 0.1), Vector3(0.11, 0.1, 0.11))
 			part(head, torus(0.09, 0.115), mat(look.hat_color), Vector3(0, 0.2, 0.08), Vector3.ONE, Basis(Vector3.RIGHT, -0.4))
 		"long":
-			part(head, sphere(), hair, Vector3(0, -0.2, 0.13), Vector3(0.27, 0.36, 0.13))
-			for sx in [-1.0, 1.0]:
-				part(head, sphere(), hair, Vector3(0.23 * sx, -0.18, 0.03), Vector3(0.09, 0.26, 0.15))
-		"short":
-			part(head, sphere(), hair, Vector3(0, -0.07, 0.11), Vector3(0.24, 0.17, 0.17))
+			# Hair down the back, wider than the body so it frames the shoulders.
+			part(head, capsule(0.2, 0.56), hair, Vector3(0, -0.27, 0.15), Vector3(1.0, 1.0, 0.4))
+
+
+## A smooth cap of hair over the head. Each column runs from the crown down
+## to the hairline, so the edge is a clean curve: scalloped bangs at the
+## front, longer at the sides and back. It hugs the head at the edge and
+## swells to full thickness above it.
+func hair_shell(shape: Dictionary) -> ArrayMesh:
+	var cols := 72
+	var rows := 16
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in cols + 1:
+		var az := -PI + TAU * c / cols
+		for r in rows + 1:
+			var s := float(r) / rows
+			var p := hair_point(shape, az, s)
+			# Normal from the surface's own slope, so the rounded edge shades right.
+			var du := hair_point(shape, az + 0.01, s) - hair_point(shape, az - 0.01, s)
+			var dv := hair_point(shape, az, minf(s + 0.01, 1.0)) - hair_point(shape, az, maxf(s - 0.01, 0.0))
+			var n := du.cross(dv).normalized()
+			if s < 0.02 or not n.is_finite():
+				n = Vector3.UP
+			elif n.dot(p) < 0.0:
+				n = -n
+			st.set_normal(n)
+			st.add_vertex(p)
+	for c in cols:
+		for r in rows:
+			var i := c * (rows + 1) + r
+			var j := i + rows + 1
+			for k in [i, j, i + 1, i + 1, j, j + 1]:
+				st.add_index(k)
+	return st.commit()
+
+
+## A point on the hair surface: `az` is the angle round from the nose, `s`
+## runs from the crown (0) to the hairline (1).
+func hair_point(shape: Dictionary, az: float, s: float) -> Vector3:
+	var a := absf(wrapf(az, -PI, PI))
+	var side_from := deg_to_rad(shape.side_from)
+	var to_side := smoothstep(side_from - 0.2, side_from + 0.25, a)
+	var to_back := smoothstep(deg_to_rad(95.0), deg_to_rad(140.0), a)
+	# Bangs: rounded locks that end in soft points.
+	var lock := absf(sin(az * 5.5 + 0.5))
+	var line := deg_to_rad(shape.front) + deg_to_rad(shape.bangs) * pow(1.0 - lock, shape.get("sharp", 1.6)) * (1.0 - to_side)
+	line = lerpf(lerpf(line, deg_to_rad(shape.side), to_side), deg_to_rad(shape.back), to_back)
+	var polar := line * s
+	var dir := Vector3(sin(polar) * sin(az), cos(polar), -sin(polar) * cos(az))
+	# Full volume over the crown, rolling in to hug the head at the hairline.
+	var thick := 0.012 + 0.1 * (1.0 - pow(s, 7.0))
+	thick += float(shape.flare) * smoothstep(1.45, 2.2, polar) * (1.0 - pow(s, 7.0) * 0.6)
+	return dir * Vector3(1.0, 0.96, 0.97) * HEAD_R * (1.0 + thick)
 
 
 func build_hat() -> void:
 	var c: Color = look.hat_color
 	match look.hat:
 		"cap":
-			part(head, sphere(true), mat(c), Vector3(0, 0.07, 0.02), Vector3(1.12, 0.95, 1.12) * HEAD_R)
-			part(head, cone(0.16, 0.16, 0.015), mat(c.darkened(0.15)), Vector3(0, 0.075, -0.25), Vector3(1.0, 1.0, 0.8),
+			part(head, sphere(true), mat(c), Vector3(0, 0.07, 0.02), Vector3(1.17, 0.98, 1.17) * HEAD_R)
+			part(head, cone(0.16, 0.16, 0.015), mat(c.darkened(0.15)), Vector3(0, 0.075, -0.27), Vector3(1.0, 1.0, 0.8),
 				Basis(Vector3.RIGHT, -0.12))
-			part(head, sphere(), mat(c.darkened(0.15)), Vector3(0, 0.07 + HEAD_R * 0.95, 0.02), Vector3(0.025, 0.015, 0.025))
+			part(head, sphere(), mat(c.darkened(0.15)), Vector3(0, 0.07 + HEAD_R * 0.98, 0.02), Vector3(0.025, 0.015, 0.025))
 		"beanie":
-			part(head, sphere(true), mat(c), Vector3(0, 0.06, 0.02), Vector3(1.11, 1.05, 1.11) * HEAD_R)
-			part(head, torus(0.26, 0.315), mat(c.darkened(0.12)), Vector3(0, 0.08, 0.02), Vector3(1.0, 1.4, 1.0))
-			part(head, sphere(), mat(c.lightened(0.4)), Vector3(0, 0.37, 0.02), Vector3(0.06, 0.06, 0.06))
+			part(head, sphere(true), mat(c), Vector3(0, 0.06, 0.02), Vector3(1.16, 1.08, 1.16) * HEAD_R)
+			part(head, torus(0.27, 0.33), mat(c.darkened(0.12)), Vector3(0, 0.08, 0.02), Vector3(1.0, 1.4, 1.0))
+			part(head, sphere(), mat(c.lightened(0.4)), Vector3(0, 0.38, 0.02), Vector3(0.06, 0.06, 0.06))
 		"cat":
 			for sx in [-1.0, 1.0]:
 				var d := Vector3(0.55 * sx, 0.8, 0.05).normalized()
-				part(head, cone(0.07, 0.0, 0.13), mat(look.hair_color, "hair"), d * HEAD_R, Vector3(1.0, 1.0, 0.55),
+				part(head, cone(0.07, 0.0, 0.13), mat(look.hair_color, "hair"), d * HEAD_R * 1.12, Vector3(1.0, 1.0, 0.55),
 					Basis(Quaternion(Vector3.UP, d)))
-				part(head, cone(0.04, 0.0, 0.08), mat(Color(1.0, 0.7, 0.75)), d * HEAD_R * 1.03 + Vector3(0, 0, -0.012),
+				part(head, cone(0.04, 0.0, 0.08), mat(Color(1.0, 0.7, 0.75)), d * HEAD_R * 1.14 + Vector3(0, 0, -0.012),
 					Vector3(1.0, 1.0, 0.4), Basis(Quaternion(Vector3.UP, d)))
 		"bunny":
 			for sx in [-1.0, 1.0]:
@@ -398,7 +451,7 @@ func build_hat() -> void:
 				part(head, capsule(0.025, 0.22), mat(Color(1.0, 0.72, 0.78)), d * (HEAD_R + 0.12) + Vector3(0, 0, -0.018),
 					Vector3(1.0, 1.0, 0.4), Basis(Quaternion(Vector3.UP, d)))
 		"flower":
-			var at: Array = on_head(Vector3(0.5, 0.75, -0.3), 0.01)
+			var at: Array = on_head(Vector3(0.5, 0.75, -0.3), 0.034)
 			var fl := Node3D.new()
 			fl.transform = Transform3D(at[1], at[0])
 			head.add_child(fl)

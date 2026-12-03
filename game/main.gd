@@ -186,7 +186,7 @@ func refresh_hud() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if creator != null:
 		return
-	if event.is_action_pressed("chat") and not hud.chat_box.visible:
+	if event.is_action_pressed("chat") and not hud.chat_bar.visible:
 		hud.open_chat()
 		get_viewport().set_input_as_handled()
 		return

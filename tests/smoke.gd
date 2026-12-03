@@ -66,7 +66,11 @@ func run() -> void:
 	npc.state = "idle"
 	npc.timer = 10.0
 	await frames(2)
-	main.send_chat("안녕!")
+	main.hud.open_chat()
+	check(main.hud.chat_bar.visible and main.hud.chat_box.has_focus(), "the chat bar opens with the text box focused")
+	main.hud.chat_box.text = "안녕!"
+	main.hud.send_chat()
+	check(not main.hud.chat_bar.visible and main.hud.menu_bar.visible, "sending closes the chat bar and restores the menu")
 	await create_timer(2.5).timeout
 	check(npc.bubble.visible and npc.bubble.text != "", "a nearby resident answers chat")
 

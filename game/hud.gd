@@ -20,6 +20,9 @@ var joystick: Joystick
 var action_button: Button
 var emote_bar: HBoxContainer
 var chat_box: LineEdit
+var chat_bar: HBoxContainer
+var play_controls := true
+var info: PanelContainer
 var chat_log: VBoxContainer
 var toast_label: Label
 var toast_time := 0.0
@@ -91,7 +94,7 @@ func _ready() -> void:
 	ui_theme = root.theme
 
 	# Top left: name and coins.
-	var info := PanelContainer.new()
+	info = PanelContainer.new()
 	info.position = Vector2(16, 14)
 	root.add_child(info)
 	var row := HBoxContainer.new()
@@ -189,24 +192,38 @@ func _ready() -> void:
 	jump.touched.connect(func(): jump_pressed.emit())
 	buttons.add_child(jump)
 
-	# Chat entry.
+	# Chat entry. On touch screens it sits at the top, where the on-screen
+	# keyboard cannot cover it, with a send button beside it.
+	chat_bar = HBoxContainer.new()
+	chat_bar.add_theme_constant_override("separation", 10)
+	if touch:
+		chat_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		chat_bar.offset_top = 12
+		chat_bar.offset_bottom = 82
+		chat_bar.offset_left = -420
+		chat_bar.offset_right = 420
+	else:
+		chat_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		chat_bar.offset_top = -200
+		chat_bar.offset_bottom = -142
+		chat_bar.offset_left = -280
+		chat_bar.offset_right = 280
+	chat_bar.visible = false
+	root.add_child(chat_bar)
 	chat_box = LineEdit.new()
-	chat_box.placeholder_text = "메시지를 입력하세요 (Enter)"
+	chat_box.placeholder_text = "메시지를 입력하세요" if touch else "메시지를 입력하세요 (Enter)"
 	chat_box.max_length = 60
-	chat_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	chat_box.custom_minimum_size = Vector2(560, 58)
-	chat_box.offset_left = -280
-	chat_box.offset_right = 280
-	chat_box.offset_top = -200
-	chat_box.offset_bottom = -142
-	chat_box.visible = false
-	chat_box.text_submitted.connect(func(t: String):
-		chat_box.text = ""
-		chat_box.visible = false
-		chat_box.release_focus()
-		if t.strip_edges() != "":
-			chat_sent.emit(t.strip_edges()))
-	root.add_child(chat_box)
+	chat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_box.text_submitted.connect(func(_t: String): send_chat())
+	chat_bar.add_child(chat_box)
+	var send := button("보내기", Vector2(110, 0), 22)
+	send.pressed.connect(send_chat)
+	send.visible = touch
+	chat_bar.add_child(send)
+	var cancel := button("닫기", Vector2(90, 0), 22)
+	cancel.pressed.connect(close_chat)
+	cancel.visible = touch
+	chat_bar.add_child(cancel)
 
 	toast_label = Label.new()
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -260,10 +277,30 @@ func set_action(text: String) -> void:
 
 
 func open_chat() -> void:
-	chat_box.visible = true
+	chat_bar.visible = true
+	# The name, coins and menu share the top edge with the chat bar on touch screens.
+	info.visible = not touch
+	menu_bar.visible = not touch
 	chat_box.grab_focus()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
 		DisplayServer.virtual_keyboard_show("")
+
+
+func send_chat() -> void:
+	var t := chat_box.text.strip_edges()
+	close_chat()
+	if t != "":
+		chat_sent.emit(t)
+
+
+func close_chat() -> void:
+	chat_box.text = ""
+	chat_bar.visible = false
+	chat_box.release_focus()
+	info.visible = true
+	menu_bar.visible = play_controls
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		DisplayServer.virtual_keyboard_hide()
 
 
 func add_chat(who: String, text: String, color := INK) -> void:
@@ -287,6 +324,7 @@ func set_play_controls(on: bool) -> void:
 	for c in controls:
 		c.visible = on and (c != joystick or touch)
 	menu_bar.visible = on
+	play_controls = on
 
 
 ## Movement from the stick (x right, y forward).
