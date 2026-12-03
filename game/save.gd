@@ -1,8 +1,8 @@
 class_name SaveData
 extends RefCounted
-## Everything the player keeps between sessions, stored in user://haru_save.json.
+## Everything the player keeps between sessions, stored in user://miniworld_save.json.
 
-const PATH := "user://haru_save.json"
+const PATH := "user://miniworld_save.json"
 
 var nickname := ""
 var look := {}

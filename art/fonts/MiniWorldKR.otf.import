@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://d3fp3votswslp"
-path="res://.godot/imported/HaruKR.otf-bc1e2979b4d52a04d9e31c020e83b03d.fontdata"
+uid="uid://bveutttlg1kko"
+path="res://.godot/imported/MiniWorldKR.otf-5aed399e5cde33e8574736c4737dfb6b.fontdata"
 
 [deps]
 
-source_file="res://art/fonts/HaruKR.otf"
-dest_files=["res://.godot/imported/HaruKR.otf-bc1e2979b4d52a04d9e31c020e83b03d.fontdata"]
+source_file="res://art/fonts/MiniWorldKR.otf"
+dest_files=["res://.godot/imported/MiniWorldKR.otf-5aed399e5cde33e8574736c4737dfb6b.fontdata"]
 
 [params]
 

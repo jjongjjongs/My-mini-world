@@ -22,15 +22,15 @@ PY
 else
   echo "::warning::ANDROID_SIGNING is not set; signing with a throwaway key."
   pw=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
-  keytool -genkeypair -keystore "$keydir/key" -alias haru -storepass "$pw" -keypass "$pw" -keyalg RSA -keysize 2048 \
-    -validity 10000 -dname "CN=Haru Island, O=Haru Island" >/dev/null 2>&1
-  printf haru > "$keydir/alias"; printf %s "$pw" > "$keydir/store"; printf %s "$pw" > "$keydir/pass"
+  keytool -genkeypair -keystore "$keydir/key" -alias miniworld -storepass "$pw" -keypass "$pw" -keyalg RSA -keysize 2048 \
+    -validity 10000 -dname "CN=Mini World, O=Mini World" >/dev/null 2>&1
+  printf miniworld > "$keydir/alias"; printf %s "$pw" > "$keydir/store"; printf %s "$pw" > "$keydir/pass"
 fi
 unset ANDROID_SIGNING
 tool=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 mkdir -p build/release
-out="build/release/HaruIsland-$(cat release-version.txt)-arm64.apk"
+out="build/release/MiniWorld-$(cat release-version.txt)-arm64.apk"
 "$tool" sign --ks "$keydir/key" --ks-key-alias "$(cat "$keydir/alias")" --ks-pass "file:$keydir/store" \
-  --key-pass "file:$keydir/pass" --out "$out" build/unsigned/HaruIsland-unsigned.apk
+  --key-pass "file:$keydir/pass" --out "$out" build/unsigned/MiniWorld-unsigned.apk
 "$tool" verify "$out"
 (cd build/release && sha256sum *.apk > SHA256SUMS.txt)

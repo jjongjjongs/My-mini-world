@@ -1,5 +1,5 @@
 extends Node3D
-## Haru Island: a cosy offline social island. Walk around the plaza with the
+## Mini World: a cosy offline social island. Walk around the plaza with the
 ## townsfolk, chat and emote, decorate your house, and earn coins in the
 ## minigames to buy furniture.
 
@@ -54,7 +54,7 @@ func _ready() -> void:
 	if not save.has_profile():
 		open_creator(true)
 	else:
-		hud.toast("%s, 하루섬에 온 걸 환영해!" % save.nickname, 3.0)
+		hud.toast("%s, 미니월드에 온 걸 환영해!" % save.nickname, 3.0)
 
 
 func setup_input() -> void:
@@ -417,7 +417,7 @@ func open_creator(first: bool) -> void:
 		hud.visible = true
 		refresh_hud()
 		if first:
-			hud.toast("%s, 하루섬에 온 걸 환영해!" % nick, 3.0))
+			hud.toast("%s, 미니월드에 온 걸 환영해!" % nick, 3.0))
 
 
 # ----------------------------------------------------------- edit mode ---

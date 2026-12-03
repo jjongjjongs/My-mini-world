@@ -1,4 +1,4 @@
-name: Haru Island build
+name: Mini World build
 on:
   workflow_dispatch:
   push:
@@ -24,12 +24,12 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: HaruIsland-android-arm64
+          name: MiniWorld-android-arm64
           path: build/release/
           if-no-files-found: error
       - name: Upload web build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: HaruIsland-web
+          name: MiniWorld-web
           path: build/web/
           if-no-files-found: error

@@ -50,7 +50,7 @@ sed -i "s|^version/code=.*|version/code=$code|;s|^version/name=.*|version/name=\
 sed -i "s|^config/version=.*|config/version=\"$game_version\"|" project.godot
 tools_dir=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
 "$godot" --headless --export-release Android "$work/raw.apk"
-"$tools_dir/zipalign" -P 16 -f 4 "$work/raw.apk" build/unsigned/HaruIsland-unsigned.apk
-"$tools_dir/aapt" dump badging build/unsigned/HaruIsland-unsigned.apk | grep -Fq "package: name='com.jjongjjongs.haruisland'"
+"$tools_dir/zipalign" -P 16 -f 4 "$work/raw.apk" build/unsigned/MiniWorld-unsigned.apk
+"$tools_dir/aapt" dump badging build/unsigned/MiniWorld-unsigned.apk | grep -Fq "package: name='com.jjongjjongs.miniworld'"
 "$godot" --headless --export-release Web build/web/index.html
 test -s build/web/index.wasm

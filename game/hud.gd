@@ -50,7 +50,7 @@ static func style(color: Color, radius := 18, border := Color(1, 1, 1, 0.0)) -> 
 
 static func make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font = preload("res://art/fonts/HaruKR.otf")
+	t.default_font = preload("res://art/fonts/MiniWorldKR.otf")
 	t.default_font_size = 22
 	t.set_stylebox("normal", "Button", style(Color(1, 1, 1, 0.92)))
 	t.set_stylebox("hover", "Button", style(Color(1, 0.95, 0.97)))

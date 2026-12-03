@@ -1,7 +1,7 @@
 config_version=5
 
 [application]
-config/name="Haru Island"
+config/name="Mini World"
 run/main_scene="res://game/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://art/icon.png"
@@ -24,7 +24,7 @@ pointing/emulate_mouse_from_touch=true
 locale/fallback="ko"
 
 [gui]
-theme/custom_font="res://art/fonts/HaruKR.otf"
+theme/custom_font="res://art/fonts/MiniWorldKR.otf"
 
 [physics]
 common/physics_ticks_per_second=60

@@ -1,10 +1,10 @@
 class_name World
 extends Node3D
-## Builds the places of Haru Island out of soft pastel shapes: the plaza island
+## Builds the places of Mini World out of soft pastel shapes: the plaza island
 ## (fountain, houses, trees, benches, dance floor, minigame portals), each with
 ## simple collision. Everything is generated, nothing is imported.
 
-const FONT := preload("res://art/fonts/HaruKR.otf")
+const FONT := preload("res://art/fonts/MiniWorldKR.otf")
 const ISLAND_R := 33.0
 
 static var mats := {}
