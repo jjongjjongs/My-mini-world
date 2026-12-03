@@ -46,6 +46,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 테스트를 돌리고 Android 
 APK 서명 키는 `ANDROID_SIGNING` 시크릿(JSON: `keystore_base64`, `alias`, `store_password`)으로 넣을 수 있고,
 없으면 임시 키로 서명합니다.
 
+### 릴리스
+
+1. `release-version.txt`의 버전을 올립니다 (같은 버전으로는 다시 릴리스되지 않습니다).
+2. Actions 탭 → **Mini World build** → **Run workflow**를 누릅니다.
+3. `ANDROID_SIGNING` 키로 서명 → Android 15 에뮬레이터에서 설치·실행 확인 →
+   `miniworld-v<버전>` 릴리스에 APK와 웹 빌드(zip)가 올라갑니다.
+
 ## 크레딧
 
 - 글꼴: Source Han Sans 기반 (SIL Open Font License, `art/fonts/OFL.txt`)

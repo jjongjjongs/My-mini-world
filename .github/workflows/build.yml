@@ -1,4 +1,9 @@
 name: Mini World build
+# Pushes and pull requests: test, export, sign with ANDROID_SIGNING (or a
+# throwaway key) and upload artifacts.
+# Manual run (workflow_dispatch): release build. Requires ANDROID_SIGNING,
+# installs and launches the APK on an Android 15 emulator, then publishes
+# the APK and the zipped web build as release miniworld-v<version>.
 on:
   workflow_dispatch:
   push:
@@ -11,16 +16,32 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      game_version: ${{ steps.revision.outputs.version }}
+      game_commit: ${{ steps.revision.outputs.commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Record game revision
+        id: revision
+        run: |
+          version=$(cat release-version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Test gameplay, export APK and web build
         run: bash ci/build.sh
       - name: Sign APK
         env:
           ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
-        run: bash ci/sign.sh
+          REQUIRE_RELEASE_KEY: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [[ "$REQUIRE_RELEASE_KEY" == true && -z "$ANDROID_SIGNING" ]]; then
+            echo "::error::A release build needs the ANDROID_SIGNING repository secret"
+            exit 1
+          fi
+          bash ci/sign.sh
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -33,3 +54,85 @@ jobs:
           name: MiniWorld-web
           path: build/web/
           if-no-files-found: error
+
+  install-test:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download the signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name MiniWorld-android-arm64 --dir apk
+          cd apk
+          sha256sum -c SHA256SUMS.txt
+          mv *.apk install.apk
+          bin=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          "$bin/apksigner" verify install.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch on Android 15
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb install -r apk/install.apk
+            adb shell dumpsys package com.jjongjjongs.miniworld | grep -F 'versionName=${{ needs.build.outputs.game_version }}'
+            adb shell am start -W "$(adb shell cmd package resolve-activity --brief com.jjongjjongs.miniworld | tail -1 | tr -d '\r')"
+            sleep 10
+            adb shell pidof com.jjongjjongs.miniworld
+
+  publish:
+    needs: [build, install-test]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: publish-miniworld
+      cancel-in-progress: false
+    steps:
+      - name: Publish the APK and web build as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.game_version }}
+          REVISION: ${{ needs.build.outputs.game_commit }}
+        run: |
+          set -euo pipefail
+          tag="miniworld-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Raise release-version.txt for a new release."
+            exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name MiniWorld-android-arm64 --dir apk
+          (cd apk && sha256sum -c SHA256SUMS.txt)
+          apk="MiniWorld-$VERSION-arm64.apk"
+          mv "apk/$apk" "$apk"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name MiniWorld-web --dir web
+          web="MiniWorld-$VERSION-web.zip"
+          (cd web && zip -qr "../$web" .)
+          sha256sum "$apk" "$web" > SHA256SUMS.txt
+          {
+            echo "미니월드 $VERSION 입니다."
+            echo
+            echo "- **$apk**: 안드로이드 설치 파일입니다. 휴대폰에서 눌러 설치하세요."
+            echo "- **$web**: 웹 버전입니다. 압축을 풀어 웹 서버나 호스팅에 올리면 브라우저에서 실행됩니다."
+            echo
+            echo "![광장](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/docs/images/plaza.jpg)"
+          } > notes.md
+          gh release create "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$REVISION" \
+            --title "미니월드 $VERSION" --notes-file notes.md
