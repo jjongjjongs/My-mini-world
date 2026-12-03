@@ -4,6 +4,8 @@ name: Mini World build
 # Manual run (workflow_dispatch): release build. Requires ANDROID_SIGNING,
 # installs and launches the APK on an Android 15 emulator, then publishes
 # the APK and the zipped web build as release miniworld-v<version>.
+# Pushes to main and manual runs also deploy the web build to GitHub Pages
+# (Settings > Pages > Source must be "GitHub Actions").
 on:
   workflow_dispatch:
   push:
@@ -54,6 +56,34 @@ jobs:
           name: MiniWorld-web
           path: build/web/
           if-no-files-found: error
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Download the web build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name MiniWorld-web --dir site
+          test -s site/index.wasm
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   install-test:
     if: github.event_name == 'workflow_dispatch'
@@ -130,7 +160,8 @@ jobs:
             echo "미니월드 $VERSION 입니다."
             echo
             echo "- **$apk**: 안드로이드 설치 파일입니다. 휴대폰에서 눌러 설치하세요."
-            echo "- **$web**: 웹 버전입니다. 압축을 풀어 웹 서버나 호스팅에 올리면 브라우저에서 실행됩니다."
+            echo "- **브라우저에서 바로 하기**: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+            echo "- **$web**: 웹 버전 파일입니다. 직접 호스팅할 때 쓰세요."
             echo
             echo "![광장](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/docs/images/plaza.jpg)"
           } > notes.md

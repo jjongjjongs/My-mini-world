@@ -3,6 +3,9 @@
 귀여운 캐릭터로 작은 섬마을을 돌아다니며 주민들과 이야기하고, 집을 꾸미고, 미니게임으로 코인을 모으는
 오프라인 소셜 게임입니다. Godot 4.7 (GL Compatibility)로 만들었고 Android와 웹 브라우저에서 돌아갑니다.
 
+- **브라우저에서 바로 하기:** https://jjongjjongs.github.io/My-mini-world/
+- **안드로이드:** [릴리스](https://github.com/jjongjjongs/My-mini-world/releases)에서 APK를 받아 설치하세요.
+
 ![광장](docs/images/plaza.jpg)
 
 ## 할 수 있는 것
@@ -52,6 +55,9 @@ APK 서명 키는 `ANDROID_SIGNING` 시크릿(JSON: `keystore_base64`, `alias`, 
 2. Actions 탭 → **Mini World build** → **Run workflow**를 누릅니다.
 3. `ANDROID_SIGNING` 키로 서명 → Android 15 에뮬레이터에서 설치·실행 확인 →
    `miniworld-v<버전>` 릴리스에 APK와 웹 빌드(zip)가 올라갑니다.
+
+`main`에 올라갈 때마다 웹 빌드가 GitHub Pages에 배포됩니다.
+처음 한 번 Settings → Pages → Source를 **GitHub Actions**로 바꿔야 합니다.
 
 ## 크레딧
 
