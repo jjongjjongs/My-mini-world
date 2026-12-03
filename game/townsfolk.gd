@@ -1,0 +1,171 @@
+class_name Townsfolk
+extends Resident
+## An island resident: wanders, sits on benches, dances, greets people and
+## answers chat with simple keyword replies.
+
+const NAMES := ["모모", "토리", "새봄", "루루", "하리", "도담", "보리", "나래", "솔이", "구름", "다온", "별이"]
+const IDLE_LINES := [
+	"오늘 날씨 진짜 좋다~", "분수 소리 들으면 마음이 편해져", "코인 러시 해봤어? 재밌어!",
+	"점프 챌린지 꼭대기 가봤어?", "집 꾸미는 거 너무 좋아", "누가 같이 춤출래?", "배고프다… 카페 갈까",
+	"하루섬에 온 걸 환영해!", "꽃이 활짝 폈네", "나 오늘 새 옷 입었어!",
+]
+const REPLIES := [
+	[["안녕", "하이", "hi", "hello", "반가"], ["안녕! 반가워 ✿", "안녕안녕~", "하이! 오늘 기분 어때?"]],
+	[["이름", "누구"], ["나는 %s(이)야!", "%s라고 불러줘~"]],
+	[["뭐해", "뭐 해", "심심"], ["그냥 산책 중이야", "광장 구경하고 있었어", "같이 놀래?"]],
+	[["춤", "댄스", "dance"], ["좋아! 같이 추자 ♪", "음악 시작~!"]],
+	[["예쁘", "귀엽", "멋지", "멋있"], ["헤헤 고마워!", "너도 진짜 귀여워!", "부끄럽다…"]],
+	[["코인", "돈", "게임"], ["코인은 미니게임에서 모을 수 있어!", "북쪽 포털에서 코인 러시를 할 수 있어"]],
+	[["집", "가구"], ["우리 집 앞 우체통 옆이 네 집이야!", "가구는 집 안에서 꾸미기 버튼을 눌러봐"]],
+	[["고마", "땡큐", "thank"], ["천만에~", "언제든지!"]],
+	[["잘가", "바이", "bye", "안녕히"], ["또 봐!", "잘 가~ 다음에 또 놀자"]],
+	[["ㅋㅋ", "ㅎㅎ", "lol"], ["ㅋㅋㅋ", "히히"]],
+]
+
+var world: World
+var rng := RandomNumberGenerator.new()
+var target := Vector3.ZERO
+var state := "idle"
+var timer := 0.0
+var stuck := 0.0
+var last_pos := Vector3.ZERO
+var greeted := {}
+
+
+func setup_npc(w: World, seed_: int, name_: String) -> void:
+	world = w
+	rng.seed = seed_
+	setup(name_, Avatar.random_look(rng))
+	running = false
+	bounds = w.bounds
+	timer = rng.randf_range(0.5, 3.0)
+
+
+func _physics_process(delta: float) -> void:
+	think(delta)
+	super(delta)
+
+
+func think(delta: float) -> void:
+	timer -= delta
+	match state:
+		"idle":
+			move_dir = Vector3.ZERO
+			if timer <= 0.0:
+				choose()
+		"walk":
+			var to := target - global_position
+			to.y = 0
+			if to.length() < 0.5:
+				arrive()
+			else:
+				move_dir = to.normalized()
+			if global_position.distance_to(last_pos) < delta * 0.5:
+				stuck += delta
+				if stuck > 1.5:
+					stuck = 0.0
+					state = "idle"
+					timer = 0.3
+			else:
+				stuck = 0.0
+			last_pos = global_position
+			if timer <= 0.0:
+				state = "idle"
+				timer = 1.0
+		"sit", "dance", "emote":
+			move_dir = Vector3.ZERO
+			if timer <= 0.0:
+				stand_up()
+				avatar.emote = ""
+				state = "idle"
+				timer = rng.randf_range(0.5, 2.0)
+	if rng.randf() < delta * 0.025 and not bubble.visible:
+		say(IDLE_LINES[rng.randi() % IDLE_LINES.size()])
+
+
+func choose() -> void:
+	var roll := rng.randf()
+	if roll < 0.18 and world.seats.size() > 0:
+		target = world.seats[rng.randi() % world.seats.size()].pos
+		state = "walk"
+		timer = 20.0
+		set_meta("goal", "sit")
+	elif roll < 0.3 and world.dance_floor != Vector3.ZERO:
+		target = world.dance_floor + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6))
+		state = "walk"
+		timer = 20.0
+		set_meta("goal", "dance")
+	elif roll < 0.4:
+		play_emote(["wave", "clap", "cheer"][rng.randi() % 3])
+		state = "emote"
+		timer = rng.randf_range(2.0, 3.5)
+	else:
+		var base: Vector3 = world.wander[rng.randi() % world.wander.size()]
+		target = base + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+		state = "walk"
+		timer = 15.0
+		set_meta("goal", "")
+
+
+func arrive() -> void:
+	move_dir = Vector3.ZERO
+	var goal: String = get_meta("goal", "")
+	if goal == "sit":
+		for s in world.seats:
+			if (s.pos as Vector3).distance_to(global_position) < 1.0 and not s.get("taken", false):
+				sit_on(s)
+				state = "sit"
+				timer = rng.randf_range(6.0, 14.0)
+				return
+	if goal == "dance":
+		play_emote("dance")
+		state = "dance"
+		timer = rng.randf_range(6.0, 12.0)
+		return
+	state = "idle"
+	timer = rng.randf_range(1.0, 4.0)
+
+
+## Someone nearby said something; maybe answer.
+func hear(from: Resident, text: String) -> String:
+	var lower := text.to_lower()
+	for pair in REPLIES:
+		for key in pair[0]:
+			if lower.contains(key):
+				var options: Array = pair[1]
+				var line: String = options[rng.randi() % options.size()]
+				if line.contains("%s"):
+					line = line % nickname
+				if (pair[0] as Array).has("춤"):
+					play_emote("dance")
+					state = "dance"
+					timer = 6.0
+				face(from)
+				return line
+	if rng.randf() < 0.35:
+		face(from)
+		return ["그렇구나~", "오 진짜?", "헤헤", "맞아맞아!", "음… 그런가?"][rng.randi() % 5]
+	return ""
+
+
+func face(other: Node3D) -> void:
+	if state == "sit":
+		return
+	var d := other.global_position - global_position
+	yaw = atan2(-d.x, -d.z)
+	rotation.y = yaw
+	if state == "walk":
+		state = "idle"
+		timer = 2.5
+
+
+## Wave at the player the first time they come close.
+func notice(player: Resident) -> void:
+	if greeted.has(player.get_instance_id()) or state == "sit":
+		return
+	greeted[player.get_instance_id()] = true
+	face(player)
+	play_emote("wave")
+	state = "emote"
+	timer = 2.0
+	say(["안녕! 처음 보는 얼굴이네", "%s 안녕~!" % player.nickname, "어서 와, 하루섬이야!"][rng.randi() % 3])
