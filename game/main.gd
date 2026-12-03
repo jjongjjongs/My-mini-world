@@ -5,6 +5,7 @@ extends Node3D
 
 const NPC_COUNT := 10
 
+var thumbnails: Thumbnails
 var updater: Updater
 var save: SaveData
 var hud: Hud
@@ -53,6 +54,7 @@ func _ready() -> void:
 	go_to("plaza")
 	refresh_hud()
 	setup_updates()
+	setup_thumbnails()
 	if not save.has_profile():
 		open_creator(true)
 	elif is_portrait():
@@ -62,6 +64,11 @@ func _ready() -> void:
 
 
 ## Android only: offers a newer release from GitHub and installs it.
+func setup_thumbnails() -> void:
+	thumbnails = Thumbnails.new()
+	add_child(thumbnails)
+
+
 func setup_updates() -> void:
 	updater = Updater.new()
 	add_child(updater)
@@ -481,7 +488,7 @@ func build_edit_panel() -> void:
 	var home := level as Home
 	edit_panel = PanelContainer.new()
 	edit_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	edit_panel.offset_top = -200
+	edit_panel.offset_top = -244
 	hud.root.add_child(edit_panel)
 	var col := VBoxContainer.new()
 	edit_panel.add_child(col)
@@ -505,7 +512,7 @@ func build_edit_panel() -> void:
 		b.pressed.connect(t[1])
 		tools.add_child(b)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 110)
+	scroll.custom_minimum_size = Vector2(0, 162)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
 	catalog_row = HBoxContainer.new()
@@ -523,7 +530,12 @@ func refresh_catalog() -> void:
 		var info: Array = Home.CATALOG[id]
 		var owned := int(save.inventory.get(id, 0))
 		var text := "%s\n%s" % [info[0], ("보관 %d개" % owned) if owned > 0 else ("코인 %d" % info[1])]
-		var b := Hud.button(text, Vector2(118, 96), 19)
+		var b := Hud.button(text, Vector2(124, 150), 18)
+		# A picture of the piece above its name and price.
+		b.icon = thumbnails.texture(id)
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 76)
 		var item_id: String = id
 		b.pressed.connect(func(): buy_or_place(item_id))
 		catalog_row.add_child(b)

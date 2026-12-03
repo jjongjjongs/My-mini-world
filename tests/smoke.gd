@@ -90,6 +90,9 @@ func run() -> void:
 	await frames(3)
 	var coins_before: int = main.save.coins
 	main.toggle_edit()
+	await frames(1)
+	check(main.catalog_row.get_child_count() == Home.CATALOG.size() and main.catalog_row.get_children().all(func(b): return b.icon != null),
+		"every piece in the shop list has a picture")
 	main.buy_or_place("chair")
 	check(main.save.coins == coins_before - Home.CATALOG["chair"][1], "buying furniture costs coins")
 	check(main.save.furniture.size() == 1, "placed furniture is saved")
