@@ -304,15 +304,18 @@ func build_face() -> void:
 	eyes.clear()
 	var iris: Color = EYE_COLORS[clampi(int(look.eyes), 0, EYE_COLORS.size() - 1)]
 	for sx in [-1.0, 1.0]:
-		var at: Array = on_head(Vector3(0.36 * sx, -0.04, -1.0), -0.012)
+		var at: Array = on_head(Vector3(0.36 * sx, -0.04, -1.0), -0.006)
 		var e := Node3D.new()
 		e.transform = Transform3D(at[1], at[0])
 		head.add_child(e)
 		eyes.append(e)
-		part(e, sphere(), mat(Color(0.08, 0.06, 0.07), "gloss"), Vector3.ZERO, Vector3(0.045, 0.062, 0.025))
-		part(e, sphere(), mat(iris.lightened(0.15), "gloss"), Vector3(0, -0.014, 0.012), Vector3(0.03, 0.033, 0.016))
-		part(e, sphere(), mat(Color.WHITE, "flat"), Vector3(-0.013 * sx, 0.02, 0.022), Vector3(0.015, 0.018, 0.006))
-		part(e, sphere(), mat(Color.WHITE, "flat"), Vector3(0.012 * sx, -0.022, 0.024), Vector3(0.007, 0.007, 0.004))
+		# Flattened onto the face so the eyes do not bulge out in profile.
+		var flat := pivot(e, Vector3.ZERO)
+		flat.scale = Vector3(1.1, 1.1, 0.45)
+		part(flat, sphere(), mat(Color(0.08, 0.06, 0.07), "gloss"), Vector3.ZERO, Vector3(0.045, 0.062, 0.025))
+		part(flat, sphere(), mat(iris.lightened(0.15), "gloss"), Vector3(0, -0.014, 0.012), Vector3(0.03, 0.033, 0.016))
+		part(flat, sphere(), mat(Color.WHITE, "flat"), Vector3(-0.013 * sx, 0.02, 0.022), Vector3(0.015, 0.018, 0.006))
+		part(flat, sphere(), mat(Color.WHITE, "flat"), Vector3(0.012 * sx, -0.022, 0.024), Vector3(0.007, 0.007, 0.004))
 		var b: Array = on_head(Vector3(0.62 * sx, -0.3, -0.85), -0.004)
 		part(head, sphere(), mat(Color(1.0, 0.45, 0.5), "blush"), b[0], Vector3(0.045, 0.025, 0.01), b[1])
 		var br: Array = on_head(Vector3(0.36 * sx, 0.3, -1.0), 0.0)
@@ -557,6 +560,7 @@ func pose_emote() -> void:
 			for side in ["l", "r"]:
 				var sx := -1.0 if side == "l" else 1.0
 				(leg[side] as Node3D).rotation = Vector3(1.55, 0, 0.12 * sx)
-				(knee[side] as Node3D).rotation = Vector3(-1.4 if seat > 0.0 else -0.2, 0, 0)
+				# On a chair the lower legs hang forward a little; on a cushion or the ground they stretch out.
+				(knee[side] as Node3D).rotation = Vector3(-1.15 if seat > 0.3 else -0.15, 0, 0)
 				(arm[side] as Node3D).rotation = Vector3(0.5, 0, 0.15 * sx)
 				(elbow[side] as Node3D).rotation = Vector3(0.6, 0, 0)

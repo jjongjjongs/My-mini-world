@@ -18,6 +18,8 @@ const OPTIONS := [
 	["신발색", "shoe_color", "colors", "palette"],
 ]
 
+var preview_cam: Camera3D
+var preview_vp: SubViewport
 var look := {}
 var preview: Avatar
 var stage: Node3D
@@ -77,11 +79,12 @@ func open(nickname: String, current: Dictionary, first: bool) -> void:
 	preview = Avatar.new()
 	stage.add_child(preview)
 	preview.apply_look(look)
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, 0.75, 2.6)
-	cam.fov = 38
-	stage.add_child(cam)
-	cam.look_at(Vector3(0, 0.6, 0))
+	preview_cam = Camera3D.new()
+	preview_cam.position = Vector3(0, 0.75, 2.6)
+	preview_cam.fov = 38
+	stage.add_child(preview_cam)
+	preview_cam.look_at(Vector3(0, 0.6, 0))
+	preview_vp = vp
 
 	# Choices.
 	var panel := PanelContainer.new()
@@ -122,6 +125,13 @@ func open(nickname: String, current: Dictionary, first: bool) -> void:
 	ok.add_theme_color_override("font_color", Color.WHITE)
 	ok.pressed.connect(finish)
 	list.add_child(ok)
+	var version := Label.new()
+	var v := Updater.current_version()
+	version.text = "미니월드 " + (v if v != "" else "개발 버전")
+	version.add_theme_font_size_override("font_size", 16)
+	version.add_theme_color_override("font_color", Color(0.55, 0.5, 0.6))
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(version)
 
 
 func option_row(opt: Array) -> Control:
@@ -214,6 +224,10 @@ func finish() -> void:
 
 
 func _process(delta: float) -> void:
+	if preview_vp != null:
+		# A tall, narrow preview (portrait phones) frames by width instead of height.
+		var sz := Vector2(preview_vp.size)
+		preview_cam.keep_aspect = Camera3D.KEEP_WIDTH if sz.x < sz.y * 0.75 else Camera3D.KEEP_HEIGHT
 	if preview != null:
 		spin += delta * 0.6
 		preview.rotation.y = PI + sin(spin) * 0.6

@@ -253,7 +253,8 @@ func bench(pos: Vector3, yaw: float) -> void:
 	solid_box(pos + rot * Vector3(0, 0.25, 0.0), Vector3(1.7, 0.5, 0.6), yaw)
 	for sx in [-0.4, 0.4]:
 		# Seats face away from the backrest (-Z in bench space).
-		seats.append({"pos": pos + rot * Vector3(sx, 0, -0.05), "yaw": yaw, "height": 0.45})
+		# Sit near the front edge so the lower legs hang clear of the seat.
+		seats.append({"pos": pos + rot * Vector3(sx, 0, -0.2), "yaw": yaw, "height": 0.45})
 
 
 func lamp(pos: Vector3) -> void:

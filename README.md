@@ -5,6 +5,8 @@
 
 - **브라우저에서 바로 하기:** https://jjongjjongs.github.io/My-mini-world/
 - **안드로이드:** [릴리스](https://github.com/jjongjjongs/My-mini-world/releases)에서 APK를 받아 설치하세요.
+  0.3.0부터는 앱을 켤 때 새 버전이 있는지 확인하고, 앱 안에서 내려받아 설치합니다.
+  내려받은 설치 파일은 앱 안에 저장되고, 새 버전이 켜질 때 자동으로 지워집니다.
 
 ![광장](docs/images/plaza.jpg)
 

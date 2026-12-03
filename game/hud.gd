@@ -21,6 +21,9 @@ var action_button: Button
 var emote_bar: HBoxContainer
 var chat_box: LineEdit
 var chat_bar: HBoxContainer
+var update_card: PanelContainer
+var update_label: Label
+var update_buttons: HBoxContainer
 var play_controls := true
 var info: PanelContainer
 var chat_log: VBoxContainer
@@ -263,6 +266,62 @@ func _process(delta: float) -> void:
 func set_profile(nick: String, coins: int) -> void:
 	name_label.text = nick
 	coins_label.text = "코인 %d" % coins
+
+
+## The update offer: a card with the new version and two buttons. `accepted`
+## runs when the player taps 업데이트.
+func show_update(version: String, size_mb: float, accepted: Callable) -> void:
+	if update_card != null:
+		update_card.queue_free()
+	update_card = PanelContainer.new()
+	update_card.add_theme_stylebox_override("panel", style(Color(1, 1, 1, 0.97), 22))
+	update_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	update_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	update_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(update_card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	update_card.add_child(box)
+	update_label = Label.new()
+	update_label.text = "새 버전 %s이 나왔어요! (%.0fMB)\n지금 업데이트할까요?" % [version, size_mb]
+	update_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	update_label.custom_minimum_size = Vector2(460, 0)
+	box.add_child(update_label)
+	update_buttons = HBoxContainer.new()
+	update_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	update_buttons.add_theme_constant_override("separation", 14)
+	box.add_child(update_buttons)
+	var later := button("나중에", Vector2(150, 60))
+	later.pressed.connect(close_update)
+	update_buttons.add_child(later)
+	var go := button("업데이트", Vector2(170, 60))
+	go.add_theme_color_override("font_color", Color.WHITE)
+	go.add_theme_stylebox_override("normal", style(PINK, 18))
+	go.add_theme_stylebox_override("hover", style(PINK.lightened(0.1), 18))
+	go.add_theme_stylebox_override("pressed", style(PINK.darkened(0.1), 18))
+	go.pressed.connect(func():
+		update_buttons.visible = false
+		update_label.text = "내려받는 중... 0%"
+		accepted.call())
+	update_buttons.add_child(go)
+
+
+func update_status(text: String, done := false) -> void:
+	if update_label == null:
+		return
+	update_label.text = text
+	if done:
+		update_buttons.visible = true
+		for b in update_buttons.get_children():
+			b.visible = b.get_index() == 0
+			(b as Button).text = "닫기"
+
+
+func close_update() -> void:
+	if update_card != null:
+		update_card.queue_free()
+		update_card = null
+		update_label = null
 
 
 func toast(text: String, time := 2.5) -> void:

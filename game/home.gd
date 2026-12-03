@@ -313,6 +313,8 @@ func furniture_seats() -> Array:
 	for n in items:
 		var info: Array = CATALOG[n.get_meta("id")]
 		if float(info[2]) > 0.0:
-			out.append({"pos": n.position + Basis(Vector3.UP, n.rotation.y) * Vector3(0, 0, -0.05), "yaw": n.rotation.y,
+			# Near the front edge, so the lower legs hang clear of the seat.
+			var front := 0.0 if float(info[2]) < 0.3 else -(info[3] as Vector2).y * 0.5 + 0.03
+			out.append({"pos": n.position + Basis(Vector3.UP, n.rotation.y) * Vector3(0, 0, front), "yaw": n.rotation.y,
 				"height": info[2]})
 	return out

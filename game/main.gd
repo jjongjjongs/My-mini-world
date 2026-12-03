@@ -5,6 +5,7 @@ extends Node3D
 
 const NPC_COUNT := 10
 
+var updater: Updater
 var save: SaveData
 var hud: Hud
 var player: Resident
@@ -51,10 +52,26 @@ func _ready() -> void:
 	add_child(player)
 	go_to("plaza")
 	refresh_hud()
+	setup_updates()
 	if not save.has_profile():
 		open_creator(true)
+	elif is_portrait():
+		hud.toast("화면을 가로로 돌리면 더 넓게 보여요", 4.0)
 	else:
 		hud.toast("%s, 미니월드에 온 걸 환영해!" % save.nickname, 3.0)
+
+
+## Android only: offers a newer release from GitHub and installs it.
+func setup_updates() -> void:
+	updater = Updater.new()
+	add_child(updater)
+	updater.available.connect(func(version: String, size_mb: float):
+		hud.show_update(version, size_mb, updater.download))
+	updater.progress.connect(func(f: float):
+		hud.update_status("내려받는 중... %d%%" % int(f * 100.0)))
+	updater.installing.connect(func():
+		hud.update_status("설치 화면에서 '설치'를 눌러 주세요.\n처음이면 '이 출처 허용'을 켜야 해요.", true))
+	updater.failed.connect(func(message: String): hud.update_status(message, true))
 
 
 func setup_input() -> void:
@@ -219,7 +236,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			var after: float = event.position.distance_to(other)
 			cam_dist = clampf(cam_dist * before / maxf(after, 1.0), 3.0, 11.0)
 		elif drag_touches.has(event.index):
-			rotate_camera(event.relative)
+			# Measured from this finger's own last position: on the web the
+			# reported `relative` can jump when a second finger is on the stick.
+			rotate_camera(event.position - (drag_touches[event.index] as Vector2))
 		drag_touches[event.index] = event.position
 		press_moved += event.relative.length()
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -239,9 +258,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		press_moved += event.relative.length()
 
 
+## Turns the camera by a drag of `rel` (viewport units). Scaled by the
+## screen's short side, so a swipe turns it the same amount on any screen,
+## portrait or landscape: a full short-side swipe is about 150 degrees.
 func rotate_camera(rel: Vector2) -> void:
-	cam_yaw -= rel.x * 0.006
-	cam_pitch = clampf(cam_pitch - rel.y * 0.004, -1.2, 0.25)
+	var view := get_viewport().get_visible_rect().size
+	var unit := maxf(1.0, minf(view.x, view.y))
+	cam_yaw -= rel.x / unit * 2.6
+	cam_pitch = clampf(cam_pitch - rel.y / unit * 1.8, -1.2, 0.25)
 
 
 func _process(delta: float) -> void:
@@ -278,6 +302,11 @@ func _process(delta: float) -> void:
 				n.notice(player)
 
 
+func is_portrait() -> bool:
+	var view := get_viewport().get_visible_rect().size
+	return view.x < view.y
+
+
 func update_camera(delta: float) -> void:
 	var target := player.global_position + Vector3(0, 1.0, 0)
 	var b := Basis(Vector3.UP, cam_yaw) * Basis(Vector3.RIGHT, cam_pitch)
@@ -290,6 +319,10 @@ func update_camera(delta: float) -> void:
 			want = target.lerp(hit.position, 0.9)
 	else:
 		want.y = maxf(want.y, 0.6)
+	# In portrait keep the width in view, or the scene is cropped to a sliver.
+	var portrait := is_portrait()
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
+	cam.fov = 62.0 if portrait else 55.0
 	cam.global_transform = Transform3D(b, cam.global_position.lerp(want, minf(1.0, delta * 12.0)) if cam.global_position != Vector3.ZERO else want)
 	cam.look_at(target)
 
@@ -417,7 +450,9 @@ func open_creator(first: bool) -> void:
 		hud.visible = true
 		refresh_hud()
 		if first:
-			hud.toast("%s, 미니월드에 온 걸 환영해!" % nick, 3.0))
+			hud.toast("%s, 미니월드에 온 걸 환영해!" % nick, 3.0)
+			if is_portrait():
+				hud.toast("화면을 가로로 돌리면 더 넓게 보여요", 4.0))
 
 
 # ----------------------------------------------------------- edit mode ---

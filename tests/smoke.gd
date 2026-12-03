@@ -124,6 +124,22 @@ func run() -> void:
 	await frames(3)
 	check(p.global_position.y > -1.0 or not g.running, "falling returns to the checkpoint")
 
+	# Updates: version order, leftover APKs removed, and the offer card.
+	check(Updater.newer("0.10.0", "0.9.9") and not Updater.newer("0.2.0", "0.2.0") and not Updater.newer("0.1.0", "0.2.0"),
+		"versions compare by number")
+	DirAccess.make_dir_recursive_absolute(Updater.DIR)
+	FileAccess.open(Updater.DIR + "/MiniWorld-0.0.1.apk", FileAccess.WRITE).store_string("old")
+	check(Updater.cleanup() == 1 and not FileAccess.file_exists(Updater.DIR + "/MiniWorld-0.0.1.apk"),
+		"an APK left by an earlier update is deleted")
+	var accepted := [false]
+	main.hud.show_update("9.9.9", 30.0, func(): accepted[0] = true)
+	check(main.hud.update_card != null and main.hud.update_label.text.contains("9.9.9"), "the update offer shows the new version")
+	(main.hud.update_buttons.get_child(1) as Button).pressed.emit()
+	check(accepted[0] and main.hud.update_label.text.contains("0%"), "accepting starts the download")
+	main.hud.update_status("실패", true)
+	(main.hud.update_buttons.get_child(0) as Button).pressed.emit()
+	check(main.hud.update_card == null, "the card closes")
+
 	if failures == 0:
 		print("PASS: all checks")
 	else:

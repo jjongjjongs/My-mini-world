@@ -47,4 +47,11 @@ func run() -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg(out + "/hair_back.jpg", 0.9)
+	for n in root3d.get_children():
+		if n is Avatar:
+			n.rotation.y = PI / 2
+	for k in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg(out + "/hair_side.jpg", 0.9)
 	quit()
