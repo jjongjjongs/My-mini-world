@@ -584,6 +584,12 @@ func pose_emote() -> void:
 				(elbow[side] as Node3D).rotation = Vector3(1.0, 0, 0)
 				(leg[side] as Node3D).rotation = Vector3(maxf(0.0, up) * 0.5, 0, 0.05 * sx)
 				(knee[side] as Node3D).rotation = Vector3(-maxf(0.0, up) * 0.8, 0, 0)
+		"eat":
+			# Right hand up to the mouth, with a little nibble.
+			(arm["r"] as Node3D).rotation = Vector3(1.0, 0.0, -0.25)
+			(elbow["r"] as Node3D).rotation = Vector3(1.9 + sin(t * 10.0) * 0.08, 0.0, 0.0)
+			head.rotation.x = 0.12
+			talking = 0.2
 		"clap":
 			var gap := absf(sin(t * 6.0))
 			for side in ["l", "r"]:

@@ -194,6 +194,90 @@ func run() -> void:
 	var lost: Array = main.npcs.filter(func(n): return in_lake.call(n.global_position) and n.global_position.y < 0.08)
 	check(lost.is_empty(), "no townsfolk wander into the lake")
 
+	# Shops: go in through the door, buy things, use them, come back out.
+	main.go_to("plaza")
+	await frames(3)
+	main.save.coins = 500
+	var village: Village = main.level
+	check(village.spots.filter(func(s): return s.kind == "shop").size() == Village.SHOPS.size(), "every shop has a door to go in by")
+	p.global_position = village.shop_doors[0][0] + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "하늘 카페 들어가기", "the cafe door offers going in")
+	main.do_action()
+	await frames(3)
+	var cafe := main.level as Shop
+	check(main.place == "shop" and cafe != null and cafe.index == 0 and cafe.keeper != null and cafe.keeper.bubble.visible,
+		"inside the cafe the barista greets you")
+	check(cafe.seats.size() == 8, "the cafe has chairs to sit on")
+	p.global_position = Vector3(0, 0.2, -1.9)
+	await frames(3)
+	main.update_spots()
+	var coins_shop: int = main.save.coins
+	main.do_action()
+	check(main.save.coins == coins_shop - Held.ITEMS["drink"][1] and p.held_kind == "drink" and p.held != null, "buying a drink costs coins and you hold it")
+	p.global_position = Vector3(0, 0.2, 1.0)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "음료 마시기", "you can drink it")
+	main.do_action()
+	await frames(3)
+	check(p.held_kind == "" and p.avatar.emote == "eat", "drinking it")
+	p.global_position = Vector3(0, 0.2, Shop.ROOM.y / 2 - 0.8)
+	await frames(3)
+	main.update_spots()
+	main.do_action()
+	await frames(3)
+	var door: Vector3 = (main.level as Village).shop_doors[0][0]
+	check(main.place == "plaza" and Vector2(p.global_position.x - door.x, p.global_position.z - door.z).length() < 0.5,
+		"leaving the cafe puts you back outside its door")
+	# The furniture shop sends what you buy home.
+	main.go_to("shop", "2")
+	await frames(3)
+	var bear: Dictionary = main.level.spots.filter(func(s): return s.kind == "furniture" and s.data == "bear")[0]
+	p.global_position = bear.pos + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	main.do_action()
+	check(int(main.save.inventory.get("bear", 0)) == 1 and (main.level as Shop).displays.size() == Home.CATALOG.size(),
+		"the furniture shop shows every piece and sends what you buy home")
+	# The clothes shop mirror opens the wardrobe.
+	main.go_to("shop", "1")
+	await frames(3)
+	var mirror: Dictionary = main.level.spots.filter(func(s): return s.kind == "dress")[0]
+	p.global_position = mirror.pos + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	main.do_action()
+	check(main.creator != null, "the clothes shop mirror lets you change clothes")
+	var wardrobe: Creator = main.creator
+	wardrobe.done.emit(main.save.nickname, main.save.look)
+	wardrobe.queue_free()
+	await frames(2)
+	# Flowers make a present; balloons can be let go.
+	main.go_to("shop", "4")
+	await frames(3)
+	p.global_position = Vector3(0, 0.2, -1.9)
+	await frames(3)
+	main.update_spots()
+	main.do_action()
+	check(p.held_kind == "flowers", "buying flowers")
+	var keeper: Resident = (main.level as Shop).keeper
+	p.global_position = keeper.global_position + Vector3(0, 0.2, 1.4)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "꽃 선물하기", "you can give flowers to someone nearby")
+	main.do_action()
+	check(p.held_kind == "" and keeper.held_kind == "flowers", "and they take them")
+	p.hold("balloon")
+	await frames(10)
+	var balloon := p.held
+	p.use_held()
+	await frames(30)
+	check(p.held_kind == "" and is_instance_valid(balloon) and balloon.free_flying and balloon.balloon.global_position.y > 2.5, "a balloon let go floats away")
+	main.go_to("plaza")
+	await frames(3)
+
 	# Home: buy and place furniture, then it is still there after reloading.
 	main.go_to("home")
 	await frames(3)

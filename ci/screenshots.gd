@@ -77,6 +77,15 @@ func run() -> void:
 	for k in 20:
 		await process_frame
 	await shot("beach")
+	# Inside the cafe, holding a drink.
+	main.go_to("shop", "0")
+	main.player.global_position = Vector3(-0.4, 0.2, 0.8)
+	main.player.yaw = PI - 0.4
+	main.player.hold("drink")
+	for k in 40:
+		await process_frame
+	await shot("cafe")
+	main.player.drop_held()
 	main.go_to("home")
 	for k in 20:
 		await process_frame

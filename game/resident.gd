@@ -31,6 +31,9 @@ var bounds := 32.0
 var world: World
 var in_water := false
 var swimming := false
+## What we carry in the right hand (bought in a shop), if anything.
+var held: Held
+var held_kind := ""
 var splash: CPUParticles3D
 
 
@@ -112,6 +115,55 @@ func place_labels() -> void:
 func set_look(look: Dictionary) -> void:
 	avatar.apply_look(look)
 	place_labels()
+	# The hand was rebuilt with the rest of the body.
+	if held_kind != "":
+		hold(held_kind)
+
+
+## Takes something in the right hand ("" to empty it).
+func hold(kind: String) -> void:
+	drop_held()
+	held_kind = kind
+	if kind == "":
+		return
+	held = Held.make(kind)
+	(avatar.elbow["r"] as Node3D).add_child(held)
+	held.position = Vector3(0, -0.16, -0.04)
+	held.scale = Vector3.ONE * 1.35
+
+
+func drop_held() -> void:
+	if held != null and is_instance_valid(held):
+		held.queue_free()
+	held = null
+	held_kind = ""
+
+
+## Drinks the drink, eats the bread or lets the balloon go.
+func use_held() -> void:
+	var h := held
+	var kind := held_kind
+	held = null
+	held_kind = ""
+	if h == null:
+		return
+	match kind:
+		"drink", "bread":
+			play_emote("eat")
+			var tw := h.create_tween()
+			tw.tween_interval(0.5)
+			tw.tween_property(h, "scale", Vector3.ONE * 0.05, 1.0)
+			tw.tween_callback(h.queue_free)
+			get_tree().create_timer(1.6).timeout.connect(func():
+				if is_instance_valid(self):
+					say("시원해!" if kind == "drink" else "냠냠, 맛있다!")
+					if avatar.emote == "eat":
+						avatar.emote = "")
+		"balloon":
+			h.reparent(get_parent())
+			h.release()
+		_:
+			h.queue_free()
 
 
 func say(text: String) -> void:

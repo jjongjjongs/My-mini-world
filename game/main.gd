@@ -193,6 +193,12 @@ func go_to(where: String, kind := "") -> void:
 			add_child(h)
 			h.build_home(save)
 			env.fog_enabled = false
+		"shop":
+			var s := Shop.new()
+			level = s
+			add_child(s)
+			s.build_shop(int(kind))
+			env.fog_enabled = false
 		"game":
 			var g := Minigame.new()
 			level = g
@@ -211,12 +217,15 @@ func go_to(where: String, kind := "") -> void:
 	minimap.big = false
 	player.world = level
 	cam_yaw = level.spawn_yaw
-	cam_pitch = -0.6 if where == "home" else -0.32
-	cam_dist = 7.0 if where == "home" else 6.0
+	var indoors := where in ["home", "shop"]
+	cam_pitch = -0.6 if indoors else -0.32
+	cam_dist = 7.0 if indoors else 6.0
 	hud.home_button.text = "광장으로" if where == "home" else "우리 집"
 	hud.home_button.visible = where != "game"
 	hud.edit_button.visible = where == "home"
 	return_timer = 0.0
+	if level is Shop:
+		(level as Shop).greet()
 
 
 func spawn_npcs() -> void:
@@ -386,7 +395,7 @@ func update_camera(delta: float) -> void:
 	var b := Basis(Vector3.UP, cam_yaw) * Basis(Vector3.RIGHT, cam_pitch)
 	var want := target + b * Vector3(0, 0, cam_dist)
 	# Pull in when something solid is between the player and the camera (not inside the house).
-	if place != "home":
+	if not place in ["home", "shop"]:
 		var q := PhysicsRayQueryParameters3D.create(target, want, 1, [player.get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		# Invisible walls (lake shore, bridge rails) don't pull the camera in.
@@ -439,6 +448,12 @@ func update_spots() -> void:
 				nearby_action = {"kind": "seat", "label": "눕기" if s.get("lie", false) else "앉기", "seat": s}
 	if not player.seat.is_empty():
 		nearby_action = {"kind": "stand", "label": "일어나기"}
+	elif player.held_kind == "flowers" and nearby_action.get("kind", "buy") == "buy" and nearest_npc(2.2) != null:
+		# Flowers are a present for someone nearby (even at the florist's counter).
+		nearby_action = {"kind": "use", "label": "꽃 선물하기"}
+	elif nearby_action.is_empty() and player.held_kind not in ["", "flowers"] and not player.swimming:
+		var item: Array = Held.ITEMS[player.held_kind]
+		nearby_action = {"kind": "use", "label": "%s %s" % [item[0], item[2]]}
 	hud.set_action(nearby_action.get("label", ""))
 
 
@@ -447,10 +462,27 @@ func do_action() -> void:
 		"home":
 			go_to("home")
 		"exit":
+			var from := place
+			var shop_index := (level as Shop).index if level is Shop else -1
 			go_to("plaza")
-			player.global_position = level.home_front + Vector3(0, 0.2, 0)
-			player.yaw = level.home_yaw
-			cam_yaw = level.home_yaw
+			var at: Vector3 = level.home_front
+			var yaw: float = level.home_yaw
+			if from == "shop":
+				at = (level as Village).shop_doors[shop_index][0]
+				yaw = (level as Village).shop_doors[shop_index][1]
+			player.global_position = at + Vector3(0, 0.2, 0)
+			player.yaw = yaw
+			cam_yaw = yaw
+		"shop":
+			go_to("shop", str(nearby_action.data))
+		"buy":
+			buy_held(nearby_action.data)
+		"furniture":
+			buy_furniture(nearby_action.data)
+		"dress":
+			open_creator(false)
+		"use":
+			use_held()
 		"game":
 			go_to("game", nearby_action.data)
 		"seat":
@@ -468,6 +500,67 @@ func do_action() -> void:
 			hud.toast("찌가 쏙 들어가면 당기기를 눌러요!", 2.5)
 		"reel":
 			fishing.press()
+
+
+func nearest_npc(within: float) -> Resident:
+	var best: Resident = null
+	var best_d := within
+	var people: Array = []
+	people.append_array(npcs)
+	if level is Shop and (level as Shop).keeper != null:
+		people.append((level as Shop).keeper)
+	for n: Resident in people:
+		var d := n.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best = n
+			best_d = d
+	return best
+
+
+## Buys a drink, bread, bouquet or balloon at a shop counter.
+func buy_held(kind: String) -> void:
+	var item: Array = Held.ITEMS[kind]
+	if save.coins < int(item[1]):
+		hud.toast("코인이 부족해요! 미니게임에서 모아보세요", 2.5)
+		return
+	save.coins -= int(item[1])
+	save.save()
+	refresh_hud()
+	player.hold(kind)
+	var shop := level as Shop
+	if shop != null and shop.keeper != null:
+		shop.keeper.say("여기 있어요! 고마워요~")
+	hud.toast("%s%s 샀어요!" % [item[0], "를" if Fishing.ends_in_vowel(item[0]) else "을"], 2.0)
+
+
+## Buys a furniture piece at the furniture shop: it goes into storage at home.
+func buy_furniture(id: String) -> void:
+	var info: Array = Home.CATALOG[id]
+	if save.coins < int(info[1]):
+		hud.toast("코인이 부족해요! 미니게임에서 모아보세요", 2.5)
+		return
+	save.coins -= int(info[1])
+	save.inventory[id] = int(save.inventory.get(id, 0)) + 1
+	save.save()
+	refresh_hud()
+	var shop := level as Shop
+	if shop != null and shop.keeper != null:
+		shop.keeper.say("우리 집으로 보내 드릴게요!")
+	hud.toast("%s 보관함에 넣었어요! 우리 집 꾸미기에서 꺼내 놓아요" % info[0], 3.0)
+
+
+func use_held() -> void:
+	if player.held_kind == "flowers":
+		var n := nearest_npc(2.2)
+		if n == null:
+			return
+		player.drop_held()
+		n.hold("flowers")
+		n.say("와, 나한테 주는 거야? 고마워!")
+		n.play_emote("cheer")
+		hud.add_chat(n.nickname, "와, 나한테 주는 거야? 고마워!")
+		return
+	player.use_held()
 
 
 func do_emote(name_: String) -> void:

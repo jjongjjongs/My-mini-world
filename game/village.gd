@@ -36,6 +36,8 @@ var lake_outline: PackedVector3Array
 var bridge_yaw := 0.25
 var bridge_half := 10.0
 var dock_shore := Vector3.ZERO
+## Where you come out of each shop: [position, facing].
+var shop_doors: Array = []
 
 
 # --------------------------------------------------------------- bounds ---
@@ -230,7 +232,11 @@ func build_shops() -> void:
 		var s: Array = SHOPS[i]
 		var x := 17.0 + (i / 2) * 11.0
 		var side := -1 if i % 2 == 0 else 1
-		shop(Vector3(x, 0, side * 6.5), PI if side == -1 else 0.0, s[1], s[2], s[3], s[0])
+		var yaw := PI if side == -1 else 0.0
+		shop(Vector3(x, 0, side * 6.5), yaw, s[1], s[2], s[3], s[0])
+		var door := Vector3(x, 0, side * 6.5) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -3.3)
+		shop_doors.append([door, yaw])
+		spots.append({"kind": "shop", "pos": door, "radius": 1.5, "data": i, "label": "%s 들어가기" % s[0]})
 		lamp(Vector3(x + 5.5, 0, side * 3.0))
 
 
