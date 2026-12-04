@@ -12,6 +12,7 @@ var furniture := []      # [{id, x, z, rot}]
 var wall := 0
 var floor_style := 0
 var best := {}           # minigame -> best score
+var fish := {}           # fish name -> how many caught
 var settings := {"sound": true, "music": true}
 
 
@@ -25,7 +26,7 @@ func to_dict() -> Dictionary:
 		l[k] = color_to(look[k]) if look[k] is Color else look[k]
 	return {
 		"nickname": nickname, "look": l, "coins": coins, "inventory": inventory, "furniture": furniture,
-		"wall": wall, "floor": floor_style, "best": best, "settings": settings,
+		"wall": wall, "floor": floor_style, "best": best, "fish": fish, "settings": settings,
 	}
 
 
@@ -37,6 +38,7 @@ func from_dict(d: Dictionary) -> void:
 	wall = int(d.get("wall", 0))
 	floor_style = int(d.get("floor", 0))
 	best = d.get("best", {})
+	fish = d.get("fish", {})
 	settings.merge(d.get("settings", {}), true)
 	look = {}
 	var defaults := Avatar.default_look()

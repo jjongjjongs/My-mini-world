@@ -21,6 +21,10 @@ var move_dir := Vector3.ZERO     # desired horizontal direction (length <= 1)
 var running := true
 var seat := {}                   # the seat we're sitting on, if any
 var bounds := 32.0
+## The place we are in: keeps us inside it and knows where the sea is.
+var world: World
+var in_water := false
+var splash: CPUParticles3D
 
 
 func setup(name_: String, look: Dictionary) -> void:
@@ -146,18 +150,24 @@ func _physics_process(delta: float) -> void:
 		avatar.speed = 0.0
 		return
 	var target_speed := (RUN if running else WALK) * minf(move_dir.length(), 1.0)
+	if in_water:
+		target_speed *= 0.6
 	var flat := move_dir.normalized() * target_speed if move_dir.length() > 0.05 else Vector3.ZERO
 	velocity.x = move_toward(velocity.x, flat.x, delta * 30.0)
 	velocity.z = move_toward(velocity.z, flat.z, delta * 30.0)
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
-	# Stay on the island.
-	var h := Vector2(global_position.x, global_position.z)
-	if h.length() > bounds:
-		h = h.normalized() * bounds
-		global_position.x = h.x
-		global_position.z = h.y
+	# Stay on the island (or in the shallows).
+	if world != null:
+		global_position = world.keep_inside(global_position)
+	else:
+		var h := Vector2(global_position.x, global_position.z)
+		if h.length() > bounds:
+			h = h.normalized() * bounds
+			global_position.x = h.x
+			global_position.z = h.y
+	update_water()
 	if global_position.y < -6.0:
 		fell()
 	var hv := Vector2(velocity.x, velocity.z)
@@ -175,6 +185,60 @@ func _physics_process(delta: float) -> void:
 	blob.position.y = 0.05 - above
 	blob.scale = Vector3.ONE * clampf(1.0 - above * 0.25, 0.4, 1.0)
 	blob.visible = above < 6.0
+
+
+## Wading: slower, with splashes around the feet while moving.
+func update_water() -> void:
+	var sea := world.sea_y if world != null else -INF
+	in_water = global_position.y < sea - 0.03
+	var moving := Vector2(velocity.x, velocity.z).length() > 0.6
+	if in_water and splash == null:
+		splash = make_splash()
+	if splash != null:
+		splash.global_position = Vector3(global_position.x, sea, global_position.z)
+		splash.emitting = in_water and moving
+
+
+static var splash_mesh: SphereMesh
+
+
+func make_splash() -> CPUParticles3D:
+	if splash_mesh == null:
+		splash_mesh = SphereMesh.new()
+		splash_mesh.radius = 0.07
+		splash_mesh.height = 0.14
+		splash_mesh.radial_segments = 6
+		splash_mesh.rings = 3
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1, 1, 1, 0.95)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		splash_mesh.material = m
+	var p := CPUParticles3D.new()
+	p.mesh = splash_mesh
+	p.amount = 18
+	p.lifetime = 0.55
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.3
+	p.emission_ring_inner_radius = 0.15
+	p.emission_ring_height = 0.0
+	p.direction = Vector3.UP
+	p.spread = 30.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 2.4
+	p.gravity = Vector3(0, -9.8, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0.2))
+	p.scale_amount_curve = curve
+	p.emitting = false
+	p.top_level = true
+	add_child(p)
+	return p
 
 
 func jump() -> void:

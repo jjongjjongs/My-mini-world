@@ -42,14 +42,41 @@ func run() -> void:
 	main.send_chat("안녕! 다들 뭐해?")
 	for k in 60:
 		await process_frame
-	await shot("plaza")
 	main.cam_dist = 11.0
 	main.cam_pitch = -0.5
 	main.cam_yaw = PI * 0.9
 	main.player.global_position = Vector3(4, 0.1, -6)
 	for k in 30:
 		await process_frame
-	await shot("plaza_wide")
+	await shot("plaza")
+	# Fishing from the bridge over the lake.
+	var v: Village = main.level
+	main.player.global_position = v.lake_c + Vector3(0, 1.4, 0)
+	for k in 10:
+		await process_frame
+	main.update_spots()
+	main.do_action()
+	main.fishing.timer = 999.0
+	for k in 40:
+		await process_frame
+	await shot("lake")
+	main.fishing.stop()
+	# Wading off the beach.
+	var out := Vector3(cos(1.45), 0, sin(1.45))
+	main.player.global_position = out * (Village.R + 9.0) + Vector3(0, 0.5, 0)
+	main.player.yaw = atan2(out.x, out.z)
+	main.cam_yaw = main.player.yaw
+	main.cam_pitch = -0.3
+	main.cam_dist = 6.0
+	main.cam_yaw = atan2(-out.x, -out.z)
+	Input.action_press("move_forward")
+	for k in 20:
+		await process_frame
+	Input.action_release("move_forward")
+	main.cam_yaw += PI - 0.5
+	for k in 20:
+		await process_frame
+	await shot("beach")
 	main.go_to("home")
 	for k in 20:
 		await process_frame

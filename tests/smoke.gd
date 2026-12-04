@@ -101,6 +101,71 @@ func run() -> void:
 	main.do_action()
 	check(p.seat.is_empty(), "and stands up again")
 
+	# The village: the lake is fenced by its shore, the bridge and dock carry
+	# you over it, and the sea off the beach is shallow enough to wade into.
+	var v: Village = main.level
+	var walk := func(dir: Vector3, n: int) -> float:
+		main.cam_yaw = atan2(-dir.x, -dir.z)
+		Input.action_press("move_forward")
+		var top := -INF
+		for k in n:
+			await physics_frame
+			top = maxf(top, p.global_position.y)
+		Input.action_release("move_forward")
+		await frames(5)
+		return top
+	var in_lake := func(q: Vector3) -> bool:
+		var d := q - v.lake_c
+		return Vector2(d.x / v.lake_r.x, d.z / v.lake_r.y).length() < 0.75
+	p.global_position = v.lake_c + Vector3(-9, 0.3, -v.lake_r.y - 4)
+	await walk.call(Vector3(0, 0, 1), 150)
+	check(not in_lake.call(p.global_position), "the lake shore stops you walking into the water")
+	var axis := Basis(Vector3.UP, v.bridge_yaw) * Vector3(0, 0, 1)
+	p.global_position = v.lake_c - axis * (v.bridge_half + 1.5) + Vector3(0, 0.3, 0)
+	var top: float = await walk.call(axis, 420)
+	check(top > 1.0 and (p.global_position - v.lake_c).dot(axis) > v.bridge_half, "you can walk over the bridge")
+	var dock: Dictionary = v.spots.filter(func(s): return s.kind == "fish")[0]
+	p.global_position = v.dock_shore + Vector3(2.5, 0.3, 0)
+	await walk.call(Vector3(-1, 0, 0), 120)
+	check(p.global_position.x < v.dock_shore.x - 2.0 and p.global_position.y > 0.05, "you can walk out onto the dock")
+	var out := Vector3(cos(1.4), 0, sin(1.4))
+	p.global_position = out * (Village.R - 8.0) + Vector3(0, 0.3, 0)
+	await walk.call(out, 360)
+	var r := Vector2(p.global_position.x, p.global_position.z).length()
+	check(p.in_water and p.global_position.y < Village.SEA_Y - 0.1 and r > Village.R + 5.0 and r <= Village.WADE_R + 0.01,
+		"you can wade into the sea off the beach")
+	await walk.call(out, 10)
+	check(p.splash != null and p.splash.emitting, "wading splashes")
+	p.global_position = Vector3(Village.R - 8.0, 0.3, -12)
+	await walk.call(Vector3(1, 0, 0), 240)
+	check(Vector2(p.global_position.x, p.global_position.z).length() <= v.bounds + 0.01 and not p.in_water, "away from the beach the island edge stops you")
+	var route: Array[Vector3] = v.route(v.home_front, Vector3(10, 0, 50))
+	check(route.size() > 3, "townsfolk have a walkway from the houses to the beach")
+	check(main.minimap.visible and main.minimap.others.size() == main.NPC_COUNT, "the village shows a minimap")
+
+	# Fishing on the dock.
+	p.global_position = dock.pos + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	check(main.nearby_action.get("kind", "") == "fish", "the dock offers fishing")
+	main.do_action()
+	check(main.fishing.active(), "casting starts fishing")
+	main.update_spots()
+	main.do_action()
+	check(not main.fishing.active(), "pulling too early scares the fish")
+	main.update_spots()
+	main.do_action()
+	main.fishing.timer = 0.0
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "당기기!", "a bite asks you to pull")
+	var coins_now: int = main.save.coins
+	main.do_action()
+	check(main.save.coins > coins_now and main.save.fish.size() == 1 and not main.fishing.active(), "pulling in time lands a fish and pays coins")
+	await frames(10)
+	var lost: Array = main.npcs.filter(func(n): return in_lake.call(n.global_position))
+	check(lost.is_empty(), "no townsfolk wander into the lake")
+
 	# Home: buy and place furniture, then it is still there after reloading.
 	main.go_to("home")
 	await frames(3)

@@ -1,8 +1,8 @@
 class_name World
 extends Node3D
-## Builds the places of Mini World out of soft pastel shapes: the plaza island
-## (fountain, houses, trees, benches, dance floor, minigame portals), each with
-## simple collision. Everything is generated, nothing is imported.
+## Building blocks for the places of Mini World, made of soft pastel shapes
+## with simple collision (the village itself is in village.gd). Everything is
+## generated, nothing is imported.
 
 const FONT := preload("res://art/fonts/MiniWorldKR.otf")
 const ISLAND_R := 33.0
@@ -20,6 +20,26 @@ var wander: Array[Vector3] = []
 var dance_floor := Vector3.ZERO
 var bounds := ISLAND_R - 1.0
 var water: MeshInstance3D
+## Height of the sea surface where people can wade (-INF: nowhere).
+var sea_y := -INF
+## Where you come out of your house, and which way you face.
+var home_front := Vector3.ZERO
+var home_yaw := 0.0
+
+
+## Keeps a point inside the walkable area (a circle of `bounds` by default).
+func keep_inside(p: Vector3) -> Vector3:
+	var h := Vector2(p.x, p.z)
+	if h.length() > bounds:
+		h = h.normalized() * bounds
+		p.x = h.x
+		p.z = h.y
+	return p
+
+
+## Points to walk through to reach `to` (straight there by default).
+func route(_from: Vector3, to: Vector3) -> Array[Vector3]:
+	return [to]
 
 
 # ------------------------------------------------------------- helpers ---
@@ -107,26 +127,92 @@ func merge_static(cell := 16.0) -> void:
 		var mi := c as MeshInstance3D
 		if mi.material_override == null or mi.mesh == null or mi.mesh.get_surface_count() != 1:
 			continue
-		var key := "%d_%d_%d_%d" % [floori(mi.position.x / cell), floori(mi.position.z / cell),
-			mi.material_override.get_instance_id(), mi.cast_shadow]
+		# Plain coloured materials share one draw: the colour goes into the
+		# vertices instead.
+		var m := mi.material_override
+		var kind := str(m.get_instance_id())
+		if plain(m):
+			kind = "plain_%.2f_%.2f" % [(m as StandardMaterial3D).roughness, (m as StandardMaterial3D).metallic]
+		var key := "%d_%d_%s_%d" % [floori(mi.position.x / cell), floori(mi.position.z / cell), kind, mi.cast_shadow]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(mi)
 	for key in groups:
 		var list: Array = groups[key]
-		if list.size() < 2:
+		var first := list[0] as MeshInstance3D
+		var tinted := plain(first.material_override)
+		if list.size() < 2 and not tinted:
 			continue
-		var st := SurfaceTool.new()
-		for mi: MeshInstance3D in list:
-			st.append_from(mi.mesh, 0, mi.transform)
 		var out := MeshInstance3D.new()
-		out.mesh = st.commit()
-		out.material_override = (list[0] as MeshInstance3D).material_override
-		out.cast_shadow = (list[0] as MeshInstance3D).cast_shadow
+		out.mesh = merged(list, tinted)
+		out.material_override = tint_mat(first.material_override) if tinted else first.material_override
+		out.cast_shadow = first.cast_shadow
 		add_child(out)
 		for mi: MeshInstance3D in list:
 			remove_child(mi)
 			mi.free()
+
+
+static func plain(m: Material) -> bool:
+	var sm := m as StandardMaterial3D
+	return sm != null and sm.albedo_texture == null and not sm.emission_enabled and \
+		sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not sm.uv1_triplanar and \
+		sm.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and not sm.vertex_color_use_as_albedo
+
+
+## One material per roughness/metal that takes its colour from the vertices.
+static func tint_mat(m: StandardMaterial3D) -> StandardMaterial3D:
+	var key := "tint_%.2f_%.2f" % [m.roughness, m.metallic]
+	if not mats.has(key):
+		var t := StandardMaterial3D.new()
+		t.vertex_color_use_as_albedo = true
+		t.vertex_color_is_srgb = true
+		t.roughness = m.roughness
+		t.metallic = m.metallic
+		mats[key] = t
+	return mats[key]
+
+
+## The meshes of `list` in one, in this node's space; with `tinted`, each
+## carries its material's colour in its vertices.
+static func merged(list: Array, tinted: bool) -> ArrayMesh:
+	if not tinted:
+		var st := SurfaceTool.new()
+		for mi: MeshInstance3D in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+		return st.commit()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for mi: MeshInstance3D in list:
+		var arr := mi.mesh.surface_get_arrays(0)
+		var xf := mi.transform
+		var nb := xf.basis.inverse().transposed()
+		var base := verts.size()
+		var col := (mi.material_override as StandardMaterial3D).albedo_color
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		for i in vs.size():
+			verts.append(xf * vs[i])
+			normals.append((nb * ns[i]).normalized() if i < ns.size() else Vector3.UP)
+			colors.append(col)
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if idx != null and (idx as PackedInt32Array).size() > 0:
+			for i: int in idx:
+				indices.append(base + i)
+		else:
+			for i in vs.size():
+				indices.append(base + i)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return mesh
 
 
 func mesh_at(parent: Node3D, mesh: Mesh, material: Material, pos: Vector3, rot := Basis.IDENTITY,
@@ -402,90 +488,3 @@ func fountain() -> void:
 		var a := TAU * k / 8.0
 		mesh_at(self, ball(0.12, 8), wm, Vector3(cos(a) * 0.8, 2.05, sin(a) * 0.8), Basis.IDENTITY, Vector3(1, 1.6, 1), false)
 	solid_cyl(Vector3.ZERO, 2.7, 1.0)
-
-
-# ---------------------------------------------------------------- plaza ---
-
-func build_plaza() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var grass := textured(noise_texture("grass", Color(0.42, 0.72, 0.34), 0.14, 0.05), 0.18, "grass")
-	var soil := mat(Color(0.86, 0.76, 0.58))
-	ground(ISLAND_R, grass, soil)
-	mesh_at(self, cyl(ISLAND_R + 2.5, ISLAND_R + 4.5, 0.8, 64), mat(Color(0.96, 0.88, 0.7)), Vector3(0, -0.55, 0), Basis.IDENTITY, Vector3.ONE, false)
-	add_water()
-	var paving := textured(tiles_texture("pave", Color(0.86, 0.76, 0.66), Color(0.8, 0.68, 0.64), Color(0.66, 0.58, 0.55)), 0.25, "pave")
-	mesh_at(self, cyl(9.5, 9.5, 0.04, 64), paving, Vector3(0, 0.02, 0), Basis.IDENTITY, Vector3.ONE, false)
-	fountain()
-	# Paths out to the houses and portals.
-	var exits := [0.0, 72.0, 144.0, 216.0, 288.0]
-	for deg in exits:
-		var a := deg_to_rad(deg)
-		var dir := Vector3(sin(a), 0, -cos(a))
-		mesh_at(self, box(Vector3(2.6, 0.04, 12.0)), paving, dir * 15.0 + Vector3(0, 0.021, 0), Basis(Vector3.UP, -a), Vector3.ONE, false)
-	# Houses (one is the player's), facing the plaza.
-	var homes := [
-		[72.0, Color(1.0, 0.86, 0.78), Color(0.95, 0.45, 0.45), "우리 집", true],
-		[144.0, Color(0.82, 0.92, 1.0), Color(0.4, 0.55, 0.9), "하늘 카페", false],
-		[216.0, Color(0.95, 0.95, 0.8), Color(0.45, 0.75, 0.5), "숲 도서관", false],
-	]
-	for h in homes:
-		var a := deg_to_rad(h[0])
-		var dir := Vector3(sin(a), 0, -cos(a))
-		house(dir * 23.0, -a + PI, h[1], h[2], h[3], h[4])
-	portal(Vector3(0, 0, -21.0), 0.0, Color(1.0, 0.75, 0.25), "coin", "코인 러시")
-	var pa := deg_to_rad(288.0)
-	portal(Vector3(sin(pa), 0, -cos(pa)) * 21.0, -pa, Color(0.6, 0.5, 1.0), "jump", "점프 챌린지")
-	# Benches around the fountain.
-	for k in 4:
-		var a := TAU * (k + 0.5) / 4.0
-		var dir := Vector3(sin(a), 0, -cos(a))
-		bench(dir * 6.0, -a + PI)
-	for k in 8:
-		var a := TAU * (k + 0.5) / 8.0 + 0.2
-		lamp(Vector3(sin(a), 0, -cos(a)) * 10.2)
-	# Dance floor with coloured tiles.
-	dance_floor = Vector3(10.5, 0, 10.5)
-	var tile_colors := [Color(1, 0.6, 0.7), Color(0.6, 0.8, 1), Color(1, 0.9, 0.5), Color(0.7, 1, 0.75)]
-	for x in 4:
-		for z in 4:
-			var m := mat(tile_colors[(x + z) % 4], 0.3, "dance")
-			m.emission_enabled = true
-			m.emission = (tile_colors[(x + z) % 4] as Color)
-			m.emission_energy_multiplier = 0.25
-			mesh_at(self, box(Vector3(1.15, 0.08, 1.15)), m, dance_floor + Vector3(x - 1.5, 0.04, z - 1.5) * 1.2, Basis.IDENTITY, Vector3.ONE, false)
-	label("댄스 플로어", dance_floor + Vector3(0, 2.6, 0), 56, Color.WHITE, Color(0.7, 0.3, 0.5))
-	spots.append({"kind": "dance", "pos": dance_floor, "radius": 2.4, "label": "춤추기"})
-	# Trees and flowers away from paths, houses and the plaza.
-	var avoid := func(p: Vector3) -> bool:
-		var r := Vector2(p.x, p.z).length()
-		if r < 11.0 or r > ISLAND_R - 1.5:
-			return true
-		var ang := fmod(rad_to_deg(atan2(p.x, -p.z)) + 360.0, 360.0)
-		for e in exits:
-			var dd := absf(fposmod(ang - float(e) + 180.0, 360.0) - 180.0)
-			if dd * PI / 180.0 * r < 4.5:
-				return true
-		return p.distance_to(dance_floor) < 4.0
-	var placed := 0
-	var tries := 0
-	while placed < 34 and tries < 500:
-		tries += 1
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(12.0, ISLAND_R - 2.5)
-		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		if avoid.call(p):
-			continue
-		tree(p, rng)
-		placed += 1
-	flowers(rng, 400, 9.8, ISLAND_R - 1.0, avoid)
-	add_clouds(rng, 10, 70.0, 22.0)
-	merge_static()
-	for k in 24:
-		var a := TAU * k / 24.0
-		wander.append(Vector3(sin(a), 0, -cos(a)) * (4.0 + (k % 3) * 2.0))
-	for e in exits:
-		var a := deg_to_rad(e)
-		wander.append(Vector3(sin(a), 0, -cos(a)) * 15.0)
-	spawn = Vector3(0, 0, 8.0)
-	spawn_yaw = 0.0

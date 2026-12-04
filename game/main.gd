@@ -7,6 +7,8 @@ const NPC_COUNT := 10
 
 var thumbnails: Thumbnails
 var updater: Updater
+var fishing: Fishing
+var minimap: Minimap
 var save: SaveData
 var hud: Hud
 var player: Resident
@@ -58,6 +60,10 @@ func _ready() -> void:
 	player = Resident.new()
 	player.setup(save.nickname if save.nickname != "" else "나", save.look)
 	add_child(player)
+	setup_fishing()
+	minimap = Minimap.new()
+	minimap.player = player
+	hud.root.add_child(minimap)
 	go_to("plaza")
 	refresh_hud()
 	setup_updates()
@@ -70,7 +76,21 @@ func _ready() -> void:
 		hud.toast("%s, 미니월드에 온 걸 환영해!" % save.nickname, 3.0)
 
 
-## Android only: offers a newer release from GitHub and installs it.
+func setup_fishing() -> void:
+	fishing = Fishing.new()
+	add_child(fishing)
+	fishing.caught.connect(func(fish: Array):
+		var coins: int = fish[2]
+		save.coins += coins
+		save.fish[fish[0]] = int(save.fish.get(fish[0], 0)) + 1
+		save.save()
+		refresh_hud()
+		Fishing.show_fish(player, fish)
+		player.play_emote("cheer")
+		hud.toast("%s를 낚았어요! +%d 코인" % [fish[0], coins] if Fishing.ends_in_vowel(fish[0]) else "%s을 낚았어요! +%d 코인" % [fish[0], coins], 3.0))
+	fishing.missed.connect(func(text: String): hud.toast(text, 2.5))
+
+
 func setup_thumbnails() -> void:
 	thumbnails = Thumbnails.new()
 	add_child(thumbnails)
@@ -144,6 +164,8 @@ func setup_environment() -> void:
 func go_to(where: String, kind := "") -> void:
 	if editing:
 		toggle_edit()
+	if fishing != null:
+		fishing.stop()
 	if level != null:
 		level.queue_free()
 		remove_child(level)
@@ -153,10 +175,14 @@ func go_to(where: String, kind := "") -> void:
 	place = where
 	match where:
 		"plaza":
-			level = World.new()
-			add_child(level)
-			level.build_plaza()
+			var v := Village.new()
+			level = v
+			add_child(v)
+			v.build_village()
 			spawn_npcs()
+			minimap.others = npcs.duplicate()
+			minimap.names = Village.AREAS
+			Minimap.capture(self, Village.R * 2.0 + 12.0, env, [player] + npcs)
 			Townsfolk.warm_glyphs(get_tree())
 			env.fog_enabled = true
 		"home":
@@ -179,6 +205,9 @@ func go_to(where: String, kind := "") -> void:
 	player.velocity = Vector3.ZERO
 	player.yaw = level.spawn_yaw
 	player.bounds = level.bounds
+	minimap.visible = where == "plaza"
+	minimap.big = false
+	player.world = level
 	cam_yaw = level.spawn_yaw
 	cam_pitch = -0.6 if where == "home" else -0.32
 	cam_dist = 7.0 if where == "home" else 6.0
@@ -320,6 +349,12 @@ func _process(delta: float) -> void:
 	else:
 		player.running = push > (0.4 if player.running else 0.7)
 	player.move_dir = world_dir.normalized() if player.running else world_dir
+	if fishing.active():
+		# Walking away puts the rod down; standing still keeps fishing.
+		if push > 0.3:
+			fishing.stop()
+		else:
+			player.move_dir = Vector3.ZERO
 	update_camera(delta)
 	update_spots()
 	if editing:
@@ -357,6 +392,12 @@ func update_camera(delta: float) -> void:
 	if place != "home":
 		var q := PhysicsRayQueryParameters3D.create(target, want, 1, [player.get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		# Invisible walls (lake shore, bridge rails) don't pull the camera in.
+		for k in 4:
+			if hit.is_empty() or not hit.collider.has_meta("see_through"):
+				break
+			q.exclude = q.exclude + [hit.rid]
+			hit = get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty() and not (hit.collider is Resident):
 			want = target.lerp(hit.position, 0.9)
 	else:
@@ -382,6 +423,10 @@ func update_spots() -> void:
 	if editing:
 		hud.set_action("")
 		return
+	if fishing.active():
+		nearby_action = {"kind": "reel"}
+		hud.set_action("당기기!" if fishing.state == "bite" else "기다리는 중…")
+		return
 	var p := player.global_position
 	var best := 999.0
 	for s in level.spots:
@@ -406,8 +451,9 @@ func do_action() -> void:
 			go_to("home")
 		"exit":
 			go_to("plaza")
-			player.global_position = Vector3(sin(deg_to_rad(72.0)), 0, -cos(deg_to_rad(72.0))) * 19.5 + Vector3(0, 0.2, 0)
-			player.yaw = deg_to_rad(72.0) * -1.0
+			player.global_position = level.home_front + Vector3(0, 0.2, 0)
+			player.yaw = level.home_yaw
+			cam_yaw = level.home_yaw
 		"game":
 			go_to("game", nearby_action.data)
 		"seat":
@@ -416,6 +462,15 @@ func do_action() -> void:
 			player.stand_up()
 		"dance":
 			do_emote("dance")
+		"fish":
+			fishing.start(player, nearby_action)
+			# Look over the shoulder towards the float.
+			cam_yaw = player.yaw + 0.6
+			cam_pitch = -0.55
+			cam_dist = 7.5
+			hud.toast("찌가 쏙 들어가면 당기기를 눌러요!", 2.5)
+		"reel":
+			fishing.press()
 
 
 func do_emote(name_: String) -> void:

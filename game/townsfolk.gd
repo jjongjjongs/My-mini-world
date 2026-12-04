@@ -7,16 +7,17 @@ const NAMES := ["모모", "토리", "새봄", "루루", "하리", "도담", "보
 const IDLE_LINES := [
 	"오늘 날씨 진짜 좋다~", "분수 소리 들으면 마음이 편해져", "코인 러시 해봤어? 재밌어!",
 	"점프 챌린지 꼭대기 가봤어?", "집 꾸미는 거 너무 좋아", "누가 같이 춤출래?", "배고프다… 카페 갈까",
+	"호수에서 낚시해 봤어?", "바닷가에서 물놀이하자!", "빵집 앞에만 가면 배고파져",
 	"미니월드에 온 걸 환영해!", "꽃이 활짝 폈네", "나 오늘 새 옷 입었어!",
 ]
 const REPLIES := [
 	[["안녕", "하이", "hi", "hello", "반가"], ["안녕! 반가워 ✿", "안녕안녕~", "하이! 오늘 기분 어때?"]],
 	[["이름", "누구"], ["나는 %s(이)야!", "%s라고 불러줘~"]],
-	[["뭐해", "뭐 해", "심심"], ["그냥 산책 중이야", "광장 구경하고 있었어", "같이 놀래?"]],
+	[["뭐해", "뭐 해", "심심"], ["그냥 산책 중이야", "광장 구경하고 있었어", "같이 놀래?", "바다에 발 담그러 갈래?"]],
 	[["춤", "댄스", "dance"], ["좋아! 같이 추자 ♪", "음악 시작~!"]],
 	[["예쁘", "귀엽", "멋지", "멋있"], ["헤헤 고마워!", "너도 진짜 귀여워!", "부끄럽다…"]],
-	[["코인", "돈", "게임"], ["코인은 미니게임에서 모을 수 있어!", "북쪽 포털에서 코인 러시를 할 수 있어"]],
-	[["집", "가구"], ["우리 집 앞 우체통 옆이 네 집이야!", "가구는 집 안에서 꾸미기 버튼을 눌러봐"]],
+	[["코인", "돈", "게임"], ["코인은 미니게임에서 모을 수 있어!", "놀이 구역 포털에서 코인 러시를 할 수 있어", "호수에서 물고기를 낚으면 코인을 받아!"]],
+	[["집", "가구"], ["주택가 우체통 있는 집이 네 집이야!", "가구는 집 안에서 꾸미기 버튼을 눌러봐"]],
 	[["고마", "땡큐", "thank"], ["천만에~", "언제든지!"]],
 	[["잘가", "바이", "bye", "안녕히"], ["또 봐!", "잘 가~ 다음에 또 놀자"]],
 	[["ㅋㅋ", "ㅎㅎ", "lol"], ["ㅋㅋㅋ", "히히"]],
@@ -27,9 +28,10 @@ const GREETINGS := ["안녕! 처음 보는 얼굴이네", "%s 안녕~!", "어서
 
 static var warmed := false
 
-var world: World
 var rng := RandomNumberGenerator.new()
 var target := Vector3.ZERO
+## Points still to walk through on the way to `goal_pos`.
+var path: Array[Vector3] = []
 var state := "idle"
 var timer := 0.0
 var stuck := 0.0
@@ -74,6 +76,7 @@ func setup_npc(w: World, seed_: int, name_: String) -> void:
 	setup(name_, Avatar.random_look(rng))
 	running = false
 	bounds = w.bounds
+	world = w
 	timer = rng.randf_range(0.5, 3.0)
 
 
@@ -93,7 +96,10 @@ func think(delta: float) -> void:
 			var to := target - global_position
 			to.y = 0
 			if to.length() < 0.5:
-				arrive()
+				if path.is_empty():
+					arrive()
+				else:
+					target = path.pop_front()
 			else:
 				move_dir = to.normalized()
 			if global_position.distance_to(last_pos) < delta * 0.5:
@@ -122,25 +128,25 @@ func think(delta: float) -> void:
 func choose() -> void:
 	var roll := rng.randf()
 	if roll < 0.18 and world.seats.size() > 0:
-		target = world.seats[rng.randi() % world.seats.size()].pos
-		state = "walk"
-		timer = 20.0
-		set_meta("goal", "sit")
+		go(world.seats[rng.randi() % world.seats.size()].pos, "sit")
 	elif roll < 0.3 and world.dance_floor != Vector3.ZERO:
-		target = world.dance_floor + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6))
-		state = "walk"
-		timer = 20.0
-		set_meta("goal", "dance")
+		go(world.dance_floor + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6)), "dance")
 	elif roll < 0.4:
 		play_emote(["wave", "clap", "cheer"][rng.randi() % 3])
 		state = "emote"
 		timer = rng.randf_range(2.0, 3.5)
 	else:
 		var base: Vector3 = world.wander[rng.randi() % world.wander.size()]
-		target = base + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
-		state = "walk"
-		timer = 15.0
-		set_meta("goal", "")
+		go(base + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)), "")
+
+
+## Sets off along the walkways towards `dest`, to do `goal` there.
+func go(dest: Vector3, goal: String) -> void:
+	path = world.route(global_position, dest)
+	target = path.pop_front()
+	state = "walk"
+	timer = 8.0 + 1.2 * global_position.distance_to(dest)
+	set_meta("goal", goal)
 
 
 func arrive() -> void:
