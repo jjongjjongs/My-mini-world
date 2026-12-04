@@ -311,8 +311,15 @@ func _process(delta: float) -> void:
 	var world_dir := basis * Vector3(dir.x, 0, -dir.y)
 	if dir.length() > 0.1 and not player.seat.is_empty():
 		player.stand_up()
-	player.move_dir = world_dir
-	player.running = not Input.is_action_pressed("walk") and dir.length() > 0.75
+	# Run once the stick is pushed far, and keep running until it is brought
+	# well back: a thumb drifting a little toward the middle should not drop
+	# to a walk. While running the speed stays full.
+	var push := dir.length()
+	if Input.is_action_pressed("walk"):
+		player.running = false
+	else:
+		player.running = push > (0.4 if player.running else 0.7)
+	player.move_dir = world_dir.normalized() if player.running else world_dir
 	update_camera(delta)
 	update_spots()
 	if editing:
