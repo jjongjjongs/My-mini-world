@@ -209,7 +209,11 @@ func run() -> void:
 	var cafe := main.level as Shop
 	check(main.place == "shop" and cafe != null and cafe.index == 0 and cafe.keeper != null and cafe.keeper.bubble.visible,
 		"inside the cafe the barista greets you")
-	check(cafe.seats.size() == 8, "the cafe has chairs to sit on")
+	var closest := INF
+	for i in cafe.seats.size():
+		for j in range(i + 1, cafe.seats.size()):
+			closest = minf(closest, (cafe.seats[i].pos as Vector3).distance_to(cafe.seats[j].pos))
+	check(cafe.seats.size() == 8 and closest > 0.8, "the cafe has chairs to sit on, none on top of another")
 	p.global_position = Vector3(0, 0.2, -1.9)
 	await frames(3)
 	main.update_spots()

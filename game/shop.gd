@@ -155,7 +155,8 @@ func table_set(at: Vector3, chairs: int) -> void:
 	mesh_at(self, ball(0.05, 8), mat(Color(1, 0.55, 0.6)), at + Vector3(0.15, 0.92, 0.05))
 	solid_cyl(at, 0.5, 0.78)
 	for k in chairs:
-		var a := TAU * k / chairs + PI / 2
+		# Either side of the table (rows of tables sit close front to back).
+		var a := TAU * k / chairs
 		var p := at + Vector3(cos(a), 0, sin(a)) * 0.95
 		# The chair faces the table.
 		var yaw := atan2(cos(a), sin(a))
