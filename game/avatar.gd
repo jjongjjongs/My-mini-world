@@ -572,3 +572,16 @@ func pose_emote() -> void:
 				(knee[side] as Node3D).rotation = Vector3(-1.15 if seat > 0.3 else -0.15, 0, 0)
 				(arm[side] as Node3D).rotation = Vector3(0.5, 0, 0.15 * sx)
 				(elbow[side] as Node3D).rotation = Vector3(0.6, 0, 0)
+		"lie":
+			# On the back, head propped on a pillow, hands behind the head.
+			hips.position = Vector3(0, sit_height + 0.13, 0)
+			hips.rotation = Vector3(PI / 2, 0, 0)
+			torso.rotation = Vector3(-0.35, 0, 0)
+			torso.scale = Vector3(1.0, 1.0 + sin(clock * 1.4) * 0.012, 1.0)
+			head.rotation = Vector3(-0.25, look_yaw * 0.5, 0)
+			for side in ["l", "r"]:
+				var sx := -1.0 if side == "l" else 1.0
+				(leg[side] as Node3D).rotation = Vector3(0.35 if side == "r" else 0.0, 0, 0.08 * sx)
+				(knee[side] as Node3D).rotation = Vector3(-0.7 if side == "r" else 0.0, 0, 0)
+				(arm[side] as Node3D).rotation = Vector3(0.3, 0, 2.6 * sx)
+				(elbow[side] as Node3D).rotation = Vector3(0, 0, 1.9 * sx)

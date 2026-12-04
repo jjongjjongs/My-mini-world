@@ -439,7 +439,7 @@ func update_spots() -> void:
 			var d := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
 			if d < 1.1 and d < best:
 				best = d
-				nearby_action = {"kind": "seat", "label": "앉기", "seat": s}
+				nearby_action = {"kind": "seat", "label": "눕기" if s.get("lie", false) else "앉기", "seat": s}
 	if not player.seat.is_empty():
 		nearby_action = {"kind": "stand", "label": "일어나기"}
 	hud.set_action(nearby_action.get("label", ""))

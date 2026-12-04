@@ -127,16 +127,21 @@ func sit_on(s: Dictionary) -> void:
 	yaw = s.yaw
 	velocity = Vector3.ZERO
 	avatar.sit_height = s.height
-	avatar.emote = "sit"
+	avatar.emote = "lie" if s.get("lie", false) else "sit"
+	if s.get("lie", false):
+		tag.position.y = 0.9
+		bubble.position.y = 1.25
 	avatar.emote_time = 0.0
 
 
 func stand_up() -> void:
 	if not seat.is_empty():
-		global_position += Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.6)
+		var step := -1.1 if seat.get("lie", false) else -0.6
+		global_position += Basis(Vector3.UP, yaw) * Vector3(0, 0, step)
 	seat = {}
 	avatar.sit_height = 0.0
-	if avatar.emote == "sit":
+	place_labels()
+	if avatar.emote in ["sit", "lie"]:
 		avatar.emote = ""
 
 

@@ -567,7 +567,14 @@ func build_shelf() -> void:
 func parasol(p: Vector3, c: Color) -> void:
 	mesh_at(self, cyl(0.04, 0.04, 2.2), mat(Color.WHITE), p + Vector3(0, 1.1, 0))
 	mesh_at(self, cyl(0.05, 1.3, 0.5, 16), mat(c), p + Vector3(0, 2.3, 0))
-	mesh_at(self, box(Vector3(0.9, 0.04, 1.8)), mat(c.lightened(0.5)), p + Vector3(1.2, 0.09, 0.3), Basis.IDENTITY, Vector3.ONE, false)
+	# A towel to lie on in the shade (the sun is high in the south-west, so the
+	# shade falls a little north-east of the pole), with a pillow at the head end.
+	var towel := p + Vector3(1.0, 0.09, -1.6)
+	mesh_at(self, box(Vector3(0.9, 0.04, 1.8)), mat(c.lightened(0.5)), towel, Basis.IDENTITY, Vector3.ONE, false)
+	for k in 3:
+		mesh_at(self, box(Vector3(0.9, 0.045, 0.12)), mat(c), towel + Vector3(0, 0.001, -0.45 + 0.45 * k), Basis.IDENTITY, Vector3.ONE, false)
+	mesh_at(self, box(Vector3(0.5, 0.08, 0.28)), mat(Color(1, 0.98, 0.94)), towel + Vector3(0, 0.06, 0.62), Basis.IDENTITY, Vector3.ONE, false)
+	seats.append({"pos": towel + Vector3(0, 0.02, -0.02), "yaw": 0.0, "height": 0.0, "lie": true})
 	solid_cyl(p, 0.12, 2.2)
 
 

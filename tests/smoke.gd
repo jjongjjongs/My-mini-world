@@ -91,7 +91,7 @@ func run() -> void:
 	check(npc.bubble.visible and npc.bubble.text != "", "a nearby resident answers chat")
 
 	# Sitting on a bench.
-	var seat: Dictionary = main.level.seats[0]
+	var seat: Dictionary = main.level.seats.filter(func(q): return not q.get("lie", false))[0]
 	p.global_position = seat.pos + Vector3(0, 0.1, 0)
 	await frames(3)
 	main.update_spots()
@@ -100,6 +100,19 @@ func run() -> void:
 	main.update_spots()
 	main.do_action()
 	check(p.seat.is_empty(), "and stands up again")
+	# Lying on a towel under a parasol at the beach.
+	var towel: Dictionary = main.level.seats.filter(func(q): return q.get("lie", false))[0]
+	p.global_position = towel.pos + Vector3(0, 0.3, -0.6)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "눕기", "a beach towel offers lying down")
+	main.do_action()
+	await frames(2)
+	check(p.avatar.emote == "lie" and absf(p.avatar.hips.rotation.x - PI / 2) < 0.01 and p.tag.position.y < 1.0, "the player lies on the towel")
+	main.update_spots()
+	main.do_action()
+	await frames(2)
+	check(p.seat.is_empty() and p.avatar.emote == "" and p.tag.position.y > 1.0, "and gets up again")
 
 	# The village: the lake is fenced by its shore, the bridge and dock carry
 	# you over it, and the sea off the beach is shallow enough to wade into.
