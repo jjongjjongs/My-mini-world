@@ -27,6 +27,11 @@ var home_front := Vector3.ZERO
 var home_yaw := 0.0
 
 
+## How deep the water is over the ground at `p` (0: dry land).
+func depth_at(_p: Vector3) -> float:
+	return 0.0
+
+
 ## Keeps a point inside the walkable area (a circle of `bounds` by default).
 func keep_inside(p: Vector3) -> Vector3:
 	var h := Vector2(p.x, p.z)

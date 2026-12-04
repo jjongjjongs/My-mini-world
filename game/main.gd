@@ -182,7 +182,9 @@ func go_to(where: String, kind := "") -> void:
 			spawn_npcs()
 			minimap.others = npcs.duplicate()
 			minimap.names = Village.AREAS
-			Minimap.capture(self, Village.R * 2.0 + 12.0, env, [player] + npcs)
+			# The picture reaches out to the swimming buoys; the big map shows the island.
+			minimap.big_span = Village.R * 2.0 + 12.0
+			Minimap.capture(self, (Village.SWIM_R + 8.0) * 2.0, env, [player] + npcs)
 			Townsfolk.warm_glyphs(get_tree())
 			env.fog_enabled = true
 		"home":

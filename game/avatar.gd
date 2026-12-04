@@ -49,6 +49,8 @@ var airborne := false
 var emote := ""
 var emote_time := 0.0
 var sit_height := 0.0
+var swimming := false
+var stroke := 0.0
 var look_yaw := 0.0
 var talking := 0.0
 var phase := 0.0
@@ -512,7 +514,9 @@ func pose(delta: float) -> void:
 			(leg[side] as Node3D).rotation = Vector3(0.5 if side == "r" else 0.1, 0, 0.05 * sx)
 			(knee[side] as Node3D).rotation = Vector3(-0.9 if side == "r" else -0.4, 0, 0)
 			(arm[side] as Node3D).rotation = Vector3(0.2, 0, 1.2 * sx)
-	if emote != "":
+	if swimming:
+		pose_swim(delta, m)
+	elif emote != "":
 		pose_emote()
 	# Blink every few seconds; move the mouth while talking.
 	blink -= delta
@@ -528,6 +532,30 @@ func pose(delta: float) -> void:
 	if emote == "cheer" or emote == "dance":
 		open = 2.2
 	mouth.scale = Vector3(1.0, open, 1.0)
+
+
+## In deep water: treading water when still, a front crawl when moving.
+func pose_swim(delta: float, m: float) -> void:
+	stroke = fmod(stroke + delta * lerpf(2.0, 4.5, m), TAU)
+	hips.position = Vector3(0, HIP_Y + 0.12 * m + sin(clock * 2.0) * 0.025, 0)
+	hips.rotation = Vector3(-1.25 * m, 0, sin(stroke) * 0.25 * m)
+	torso.rotation = Vector3.ZERO
+	head.rotation = Vector3(0.95 * m, look_yaw * (1.0 - m), -sin(stroke) * 0.2 * m)
+	var crawl := m > 0.3
+	for side in ["l", "r"]:
+		var sx := -1.0 if side == "l" else 1.0
+		var off := 0.0 if side == "r" else PI
+		if crawl:
+			# Each arm circles over the head and pulls back through the water.
+			(arm[side] as Node3D).rotation = Vector3(-fmod(stroke + off, TAU), 0, 0.12 * sx)
+			(elbow[side] as Node3D).rotation = Vector3(0.3, 0, 0)
+			(leg[side] as Node3D).rotation = Vector3(sin(stroke * 3.0 + off) * 0.35, 0, 0.04 * sx)
+			(knee[side] as Node3D).rotation = Vector3(-0.25, 0, 0)
+		else:
+			(arm[side] as Node3D).rotation = Vector3(0.3, 0, (1.15 + sin(clock * 4.0 + off) * 0.25) * sx)
+			(elbow[side] as Node3D).rotation = Vector3(0.5, 0, 0)
+			(leg[side] as Node3D).rotation = Vector3(sin(clock * 3.0 + off) * 0.4, 0, 0.06 * sx)
+			(knee[side] as Node3D).rotation = Vector3(-0.5 - sin(clock * 3.0 + off) * 0.3, 0, 0)
 
 
 func pose_emote() -> void:

@@ -18,6 +18,8 @@ var others: Array = []
 ## Area names drawn on the big map: [text, world x, world z].
 var names: Array = []
 var big := false
+## How much of the map the big view shows (0: all of the picture).
+var big_span := 0.0
 var frame: StyleBoxFlat
 
 
@@ -37,7 +39,7 @@ static func capture(host: Node, span: float, env: Environment, hide: Array) -> v
 	if map_tex != null and is_equal_approx(map_span, span):
 		return
 	var vp := SubViewport.new()
-	vp.size = Vector2i(768, 768)
+	vp.size = Vector2i(1024, 1024)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	host.add_child(vp)
 	var cam := Camera3D.new()
@@ -97,7 +99,7 @@ func _draw() -> void:
 	var inner := rect.grow(-6)
 	var me := Vector2(player.global_position.x, player.global_position.z)
 	var mid := Vector2.ZERO if big else me
-	var span := map_span if big else SPAN
+	var span := (big_span if big_span > 0.0 else map_span) if big else SPAN
 	if map_tex != null and map_span > 0.0:
 		var px := map_tex.get_size() / map_span
 		var src := Rect2((mid - Vector2(span, span) / 2 + Vector2(map_span, map_span) / 2) * px, Vector2(span, span) * px)

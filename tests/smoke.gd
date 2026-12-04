@@ -145,10 +145,27 @@ func run() -> void:
 	p.global_position = out * (Village.R - 8.0) + Vector3(0, 0.3, 0)
 	await walk.call(out, 360)
 	var r := Vector2(p.global_position.x, p.global_position.z).length()
-	check(p.in_water and p.global_position.y < Village.SEA_Y - 0.1 and r > Village.R + 5.0 and r <= Village.WADE_R + 0.01,
+	check(p.in_water and not p.swimming and p.global_position.y < Village.SEA_Y - 0.1 and r > Village.R + 5.0 and r <= Village.R + Village.SHELF + 1.0,
 		"you can wade into the sea off the beach")
 	await walk.call(out, 10)
 	check(p.splash != null and p.splash.emitting, "wading splashes")
+	# Further out you swim, floating at the surface, out to the buoys.
+	await walk.call(out, 400)
+	r = Vector2(p.global_position.x, p.global_position.z).length()
+	check(p.swimming and p.avatar.swimming and r > Village.R + 16.0 and absf(p.global_position.y - (Village.SEA_Y - Resident.FLOAT)) < 0.1,
+		"out of your depth you swim")
+	p.jump()
+	await frames(10)
+	check(absf(p.global_position.y - (Village.SEA_Y - Resident.FLOAT)) < 0.1, "you can't jump out of deep water")
+	await walk.call(out, 900)
+	r = Vector2(p.global_position.x, p.global_position.z).length()
+	check(p.swimming and r <= Village.SWIM_R + 0.01 and r > Village.SWIM_R - 1.0, "the buoys mark how far out you can swim")
+	var side := Vector3(cos(Village.WADE_TO + 0.4), 0, sin(Village.WADE_TO + 0.4)) - out
+	await walk.call(side.normalized(), 300)
+	var ang := atan2(p.global_position.z, p.global_position.x)
+	check(ang <= Village.WADE_TO + 0.001 and p.swimming, "and you can't swim round the island")
+	await walk.call(-out, 1500)
+	check(not p.swimming and not p.in_water and p.is_on_floor(), "swimming back you walk out onto the beach")
 	p.global_position = Vector3(Village.R - 8.0, 0.3, -12)
 	await walk.call(Vector3(1, 0, 0), 240)
 	check(Vector2(p.global_position.x, p.global_position.z).length() <= v.bounds + 0.01 and not p.in_water, "away from the beach the island edge stops you")
@@ -176,7 +193,8 @@ func run() -> void:
 	main.do_action()
 	check(main.save.coins > coins_now and main.save.fish.size() == 1 and not main.fishing.active(), "pulling in time lands a fish and pays coins")
 	await frames(10)
-	var lost: Array = main.npcs.filter(func(n): return in_lake.call(n.global_position))
+	# (Up on the bridge or the dock is fine.)
+	var lost: Array = main.npcs.filter(func(n): return in_lake.call(n.global_position) and n.global_position.y < 0.08)
 	check(lost.is_empty(), "no townsfolk wander into the lake")
 
 	# Home: buy and place furniture, then it is still there after reloading.

@@ -7,6 +7,12 @@ const GRAVITY := 18.0
 const JUMP := 6.2
 const WALK := 2.4
 const RUN := 4.6
+const SWIM := 2.1
+## How far under the surface your feet hang while swimming, and the water
+## depths where you start swimming (going out) and find your feet (coming back).
+const FLOAT := 0.45
+const SWIM_IN := 0.65
+const SWIM_OUT := 0.55
 
 static var blob_shared: QuadMesh
 var blob: MeshInstance3D
@@ -24,6 +30,7 @@ var bounds := 32.0
 ## The place we are in: keeps us inside it and knows where the sea is.
 var world: World
 var in_water := false
+var swimming := false
 var splash: CPUParticles3D
 
 
@@ -155,12 +162,17 @@ func _physics_process(delta: float) -> void:
 		avatar.speed = 0.0
 		return
 	var target_speed := (RUN if running else WALK) * minf(move_dir.length(), 1.0)
-	if in_water:
+	if swimming:
+		target_speed = (SWIM if running else SWIM * 0.6) * minf(move_dir.length(), 1.0)
+	elif in_water:
 		target_speed *= 0.6
 	var flat := move_dir.normalized() * target_speed if move_dir.length() > 0.05 else Vector3.ZERO
 	velocity.x = move_toward(velocity.x, flat.x, delta * 30.0)
 	velocity.z = move_toward(velocity.z, flat.z, delta * 30.0)
-	if not is_on_floor():
+	if swimming:
+		# Float with the head and shoulders out of the water.
+		velocity.y = (world.sea_y - FLOAT - global_position.y) * 4.0
+	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
 	# Stay on the island (or in the shallows).
@@ -182,20 +194,27 @@ func _physics_process(delta: float) -> void:
 			avatar.emote = ""
 	rotation.y = yaw
 	avatar.speed = hv.length()
-	avatar.airborne = not is_on_floor()
+	avatar.airborne = not is_on_floor() and not swimming
+	avatar.swimming = swimming
 	# Keep the blob on the ground while jumping, shrinking with height.
 	if is_on_floor():
 		floor_y = global_position.y
 	var above := global_position.y - floor_y
 	blob.position.y = 0.05 - above
 	blob.scale = Vector3.ONE * clampf(1.0 - above * 0.25, 0.4, 1.0)
-	blob.visible = above < 6.0
+	blob.visible = above < 6.0 and not swimming
 
 
-## Wading: slower, with splashes around the feet while moving.
+## Wading is slower, with splashes around the feet while moving; out of
+## your depth you swim.
 func update_water() -> void:
 	var sea := world.sea_y if world != null else -INF
-	in_water = global_position.y < sea - 0.03
+	var depth := world.depth_at(global_position) if world != null else 0.0
+	if swimming:
+		swimming = depth > SWIM_OUT
+	else:
+		swimming = depth > SWIM_IN and global_position.y < sea
+	in_water = swimming or global_position.y < sea - 0.03
 	var moving := Vector2(velocity.x, velocity.z).length() > 0.6
 	if in_water and splash == null:
 		splash = make_splash()
@@ -250,7 +269,7 @@ func jump() -> void:
 	if not seat.is_empty():
 		stand_up()
 		return
-	if is_on_floor():
+	if is_on_floor() and not swimming:
 		velocity.y = JUMP
 		avatar.emote = ""
 

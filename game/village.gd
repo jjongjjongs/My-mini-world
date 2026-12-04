@@ -4,16 +4,22 @@ extends World
 ## (north-west), the shops (east), the play area (north-east), the lake park
 ## (south-west) and the beach (south). Everything you can see is solid except
 ## small things like flowers and reeds; the lake has a bridge and a fishing
-## dock, and the sea by the beach is shallow enough to wade into.
+## dock, and the sea by the beach is shallow enough to wade into, then deep
+## enough to swim in out to a line of buoys.
 
 const R := 62.0
 const SEA_Y := -0.45
 ## The beach's stretch of coast, as angles of (cos a, sin a) on the ground.
 const WADE_FROM := 0.995   # 57 degrees
 const WADE_TO := 1.798     # 103 degrees
-## How far out you can wade, and how far the sloping sea floor reaches.
+## The pier's length, and how far the gently sloping (wading) sea floor
+## reaches. Past that it drops to the deep floor, where you swim, out to the
+## buoys at SWIM_R.
 const WADE_R := R + 11.5
 const SHELF := 14.0
+const DROP := 4.0
+const DEEP_Y := -1.4
+const SWIM_R := R + 26.0
 
 ## Names of the areas, for the big map: [text, x, z].
 const AREAS := [["중앙 광장", 0.0, 13.0], ["주택가", -27.0, -41.0], ["상점가", 33.0, 12.0], ["놀이 구역", 24.0, -46.0],
@@ -34,26 +40,42 @@ var dock_shore := Vector3.ZERO
 
 # --------------------------------------------------------------- bounds ---
 
-## Keeps a point on the island, or in the shallow sea off the beach.
+## Keeps a point on the island, or in the sea off the beach (between the
+## beach's two lines of buoys, out to the far one).
 func keep_inside(p: Vector3) -> Vector3:
 	var h := Vector2(p.x, p.z)
-	var limit := bounds
-	var a := atan2(p.z, p.x)
-	# Ease the limit in and out at the ends of the beach.
-	var edge := minf(a - WADE_FROM, WADE_TO - a)
-	if edge > 0.0:
-		limit = lerpf(bounds, WADE_R, smoothstep(0.0, 0.1, edge))
-	if h.length() > limit:
-		h = h.normalized() * limit
+	var r := h.length()
+	if r <= bounds:
+		return p
+	# In the beach's wedge of sea you can go out to the buoys; just past its
+	# sides (where you can only be by drifting sideways out of it) you are
+	# held at the side; anywhere else the island's edge stops you.
+	var a := atan2(h.y, h.x)
+	var past := maxf(WADE_FROM - a, a - WADE_TO)
+	if past * r > 1.0:
+		h = h.normalized() * bounds
 		p.x = h.x
 		p.z = h.y
+		return p
+	a = clampf(a, WADE_FROM, WADE_TO)
+	r = minf(r, SWIM_R)
+	p.x = cos(a) * r
+	p.z = sin(a) * r
 	return p
 
 
 ## Height of the ground (or sea floor) at a distance `r` from the middle, in
 ## the beach's sector.
 static func shelf_y(r: float) -> float:
-	return 0.0 if r <= R + 0.5 else -0.96 * minf(1.0, (r - R - 0.5) / (SHELF - 0.5))
+	if r <= R + 0.5:
+		return 0.0
+	if r <= R + SHELF:
+		return -0.96 * (r - R - 0.5) / (SHELF - 0.5)
+	return lerpf(-0.96, DEEP_Y, minf(1.0, (r - R - SHELF) / DROP))
+
+
+func depth_at(p: Vector3) -> float:
+	return maxf(0.0, SEA_Y - shelf_y(Vector2(p.x, p.z).length()))
 
 
 # ---------------------------------------------------------------- build ---
@@ -523,6 +545,7 @@ func build_beach(rng: RandomNumberGenerator) -> void:
 			mesh_at(self, ball(0.12, 8), mat(Color(1, 0.88, 0.85)), p, Basis.IDENTITY, Vector3(1, 0.5, 1.2), false)
 	lifeguard(Vector3(-10, 0, 47))
 	build_pier()
+	build_buoys()
 	keep(Vector2(c.x, c.z), Vector2(r.x * 2, r.y * 2))
 	label("바닷가", Vector3(10, 4.0, 44), 64, Color.WHITE, Color(0.95, 0.6, 0.25))
 
@@ -532,7 +555,7 @@ func build_beach(rng: RandomNumberGenerator) -> void:
 func build_shelf() -> void:
 	var a0 := WADE_FROM - 0.14
 	var a1 := WADE_TO + 0.14
-	var radii := [R - 2.0, R + 0.5, R + 3.0, R + 5.5, R + 8.0, R + 10.5, R + SHELF]
+	var radii := [R - 2.0, R + 0.5, R + 3.0, R + 5.5, R + 8.0, R + 10.5, R + SHELF, R + SHELF + DROP / 2, R + SHELF + DROP, SWIM_R + 4.0]
 	var steps := 40
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -562,6 +585,33 @@ func build_shelf() -> void:
 	shape.shape = cps
 	body.add_child(shape)
 	add_child(body)
+
+
+## Floats marking where you can swim: along both sides of the beach's wedge
+## of sea and across its far end.
+func build_buoys() -> void:
+	var cols := [mat(Color(1, 0.4, 0.35), 0.35), mat(Color(1, 0.97, 0.92), 0.35)]
+	var rope := mat(Color(0.95, 0.85, 0.5))
+	var pts: Array[Vector3] = []
+	for a: float in [WADE_FROM, WADE_TO]:
+		var n := int((SWIM_R - R - 6.0) / 3.0)
+		for k in n:
+			var r := R + 6.0 + k * 3.0
+			pts.append(Vector3(cos(a) * r, 0, sin(a) * r))
+	var arc := int((WADE_TO - WADE_FROM) * SWIM_R / 3.0)
+	var prev := Vector3.ZERO
+	for k in arc + 1:
+		var a := lerpf(WADE_FROM, WADE_TO, float(k) / arc)
+		var q := Vector3(cos(a), 0, sin(a)) * (SWIM_R + 0.4)
+		pts.append(q)
+		if k > 0:
+			var mid := (prev + q) / 2
+			mesh_at(self, box(Vector3(0.04, 0.04, prev.distance_to(q))), rope, mid + Vector3(0, SEA_Y + 0.08, 0), Basis(Vector3.UP, atan2(q.x - prev.x, q.z - prev.z)), Vector3.ONE, false)
+		prev = q
+	for i in pts.size():
+		var b := pts[i] + Vector3(0, SEA_Y + 0.08, 0)
+		mesh_at(self, ball(0.24, 12), cols[i % 2], b, Basis.IDENTITY, Vector3(1, 0.8, 1), false)
+		mesh_at(self, cyl(0.03, 0.03, 0.4), cols[(i + 1) % 2], b + Vector3(0, 0.3, 0), Basis.IDENTITY, Vector3.ONE, false)
 
 
 func parasol(p: Vector3, c: Color) -> void:
