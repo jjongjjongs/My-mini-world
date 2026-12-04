@@ -27,7 +27,14 @@ var items: Array[Node3D] = []
 var wall_mats: Array[StandardMaterial3D] = []
 var floor_mat: StandardMaterial3D
 var selected: Node3D
-var marker: MeshInstance3D
+## Edit mode: floor grid, and the cells under the selected piece (green: fits, red: blocked).
+var grid: MeshInstance3D
+var cells: MeshInstance3D
+var cells_ok: StandardMaterial3D
+var cells_bad: StandardMaterial3D
+var dragging := false
+var drag_from := Vector3.ZERO
+var drag_ok := true
 
 
 func build_home(s: SaveData) -> void:
@@ -73,17 +80,18 @@ func build_home(s: SaveData) -> void:
 	light.light_energy = 0.35
 	light.light_color = Color(1.0, 0.9, 0.8)
 	add_child(light)
-	var arrow := mat(Color(1, 0.45, 0.6), 0.5, "sel")
-	arrow.emission_enabled = true
-	arrow.emission = Color(1, 0.35, 0.5)
-	marker = mesh_at(self, World.cyl(0.22, 0.0, 0.4, 16), arrow, Vector3.ZERO, Basis(Vector3.RIGHT, PI), Vector3.ONE, false)
-	marker.visible = false
+	build_grid()
 	spawn = Vector3(0, 0, ROOM.y / 2 - 1.4)
 	spawn_yaw = 0.0
 	bounds = 30.0
 	apply_colors()
 	for f in save.furniture:
-		spawn_item(str(f.id), Vector3(float(f.x), 0, float(f.z)), float(f.rot))
+		var id := str(f.id)
+		if not CATALOG.has(id):
+			continue
+		# Quarter turns on the grid (older saves could hold any spot).
+		var rot := wrapf(snappedf(float(f.rot), PI / 2), 0.0, TAU)
+		spawn_item(id, snap_pos(Vector3(float(f.x), 0, float(f.z)), id, rot), rot)
 
 
 func ground_body() -> void:
@@ -256,21 +264,139 @@ func store() -> void:
 	save.save()
 
 
-func _process(delta: float) -> void:
-	if marker != null and marker.visible and selected != null:
-		marker.position.y = 1.9 + sin(Time.get_ticks_msec() * 0.006) * 0.12
-		marker.rotate_y(delta * 2.0)
+const CELL := 0.5
+const LIFT := 0.15
+## Pieces that lie flat on the floor: others may stand on them.
+const FLAT := ["rug"]
 
 
-func clamp_in_room(p: Vector3, id: String) -> Vector3:
+func build_grid() -> void:
+	grid = MeshInstance3D.new()
+	var p := PlaneMesh.new()
+	p.size = ROOM
+	grid.mesh = p
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 c = wp.xz / %.2f;
+	vec2 g = abs(fract(c + 0.5) - 0.5) / (fwidth(c) * 1.6);
+	ALBEDO = vec3(1.0, 0.98, 0.92);
+	ALPHA = (1.0 - clamp(min(g.x, g.y), 0.0, 1.0)) * 0.75;
+}
+""" % CELL
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	grid.material_override = m
+	grid.position.y = 0.012
+	grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grid.visible = false
+	add_child(grid)
+	cells = MeshInstance3D.new()
+	cells.mesh = PlaneMesh.new()
+	cells.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cells.visible = false
+	add_child(cells)
+	cells_ok = cell_mat(Color(0.25, 0.85, 0.4, 0.7))
+	cells_bad = cell_mat(Color(1.0, 0.25, 0.25, 0.7))
+
+
+func cell_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
+	# Drawn over the piece standing on it, so the whole footprint shows.
+	m.no_depth_test = true
+	m.render_priority = 10
+	return m
+
+
+func show_grid(on: bool) -> void:
+	grid.visible = on
+	update_cells()
+
+
+## Size of a piece on the grid, in whole cells, for the turn `rot`.
+func cell_size(id: String, rot: float) -> Vector2:
 	var fp: Vector2 = CATALOG[id][3]
-	var r := maxf(fp.x, fp.y) * 0.5
-	return Vector3(clampf(snappedf(p.x, 0.25), -ROOM.x / 2 + r, ROOM.x / 2 - r), 0, clampf(snappedf(p.z, 0.25), -ROOM.y / 2 + r, ROOM.y / 2 - r))
+	var s := Vector2(ceilf(fp.x / CELL - 0.01), ceilf(fp.y / CELL - 0.01)) * CELL
+	return Vector2(s.y, s.x) if posmod(roundi(rot / (PI / 2)), 2) == 1 else s
 
 
-func place_new(id: String, near: Vector3, facing: float) -> Node3D:
-	var p := near + Basis(Vector3.UP, facing) * Vector3(0, 0, -1.5)
-	var n := spawn_item(id, clamp_in_room(p, id), snappedf(facing + PI, PI / 2))
+## The grid position nearest `p` for a piece, kept inside the room.
+func snap_pos(p: Vector3, id: String, rot: float) -> Vector3:
+	var s := cell_size(id, rot)
+	var x0 := clampf(snappedf(p.x - s.x / 2, CELL), -ROOM.x / 2, ROOM.x / 2 - s.x)
+	var z0 := clampf(snappedf(p.z - s.y / 2, CELL), -ROOM.y / 2, ROOM.y / 2 - s.y)
+	return Vector3(x0 + s.x / 2, 0, z0 + s.y / 2)
+
+
+func rect_at(id: String, pos: Vector3, rot: float) -> Rect2:
+	var s := cell_size(id, rot)
+	return Rect2(Vector2(pos.x - s.x / 2, pos.z - s.y / 2), s)
+
+
+func rect_of(n: Node3D) -> Rect2:
+	return rect_at(n.get_meta("id"), n.position, n.rotation.y)
+
+
+## Whether a piece fits at `pos`: inside the room, and not on another piece
+## (rugs lie flat, so anything may stand on them).
+func fits(id: String, pos: Vector3, rot: float, ignore: Node3D = null) -> bool:
+	var r := rect_at(id, pos, rot).grow(-0.01)
+	if not Rect2(-ROOM / 2, ROOM).encloses(r):
+		return false
+	if id in FLAT:
+		return true
+	for o in items:
+		if o != ignore and not o.get_meta("id") in FLAT and r.intersects(rect_of(o).grow(-0.01)):
+			return false
+	return true
+
+
+## The free grid spot nearest `near`, or null when the room is full.
+func free_spot(id: String, rot: float, near: Vector3, ignore: Node3D = null) -> Variant:
+	var best: Variant = null
+	var best_d := INF
+	var s := cell_size(id, rot)
+	for i in int(ROOM.x / CELL) + 1:
+		for j in int(ROOM.y / CELL) + 1:
+			var p := Vector3(-ROOM.x / 2 + i * CELL + s.x / 2, 0, -ROOM.y / 2 + j * CELL + s.y / 2)
+			var d := Vector2(p.x - near.x, p.z - near.z).length()
+			if d < best_d and fits(id, p, rot, ignore):
+				best = p
+				best_d = d
+	return best
+
+
+## The piece whose floor cells contain `p` (smallest first, so a cushion on a rug wins).
+func item_on_floor(p: Vector3) -> Node3D:
+	var best: Node3D = null
+	for n in items:
+		var r := rect_of(n)
+		if r.has_point(Vector2(p.x, p.z)) and (best == null or r.get_area() < rect_of(best).get_area()):
+			best = n
+	return best
+
+
+func update_cells() -> void:
+	cells.visible = grid.visible and selected != null
+	if not cells.visible:
+		return
+	var id: String = selected.get_meta("id")
+	(cells.mesh as PlaneMesh).size = cell_size(id, selected.rotation.y)
+	cells.position = Vector3(selected.position.x, 0.02, selected.position.z)
+	var ok := drag_ok if dragging else true
+	cells.material_override = cells_ok if ok else cells_bad
+
+
+func place_new(id: String) -> Node3D:
+	var spot: Variant = free_spot(id, 0.0, Vector3.ZERO)
+	var n := spawn_item(id, spot if spot != null else snap_pos(Vector3.ZERO, id, 0.0), 0.0)
 	select(n)
 	store()
 	return n
@@ -278,22 +404,64 @@ func place_new(id: String, near: Vector3, facing: float) -> Node3D:
 
 func select(n: Node3D) -> void:
 	selected = n
-	marker.visible = n != null
-	if n != null:
-		marker.position = n.position + Vector3(0, 2.0, 0)
+	update_cells()
 
 
-func rotate_selected() -> void:
-	if selected != null:
-		selected.rotation.y = fmod(selected.rotation.y + PI / 2, TAU)
+## Turns the selected piece a quarter turn; if it no longer fits it moves to the
+## nearest free spot. Returns false (and leaves it) when there is no room.
+func rotate_selected() -> bool:
+	if selected == null:
+		return false
+	var id: String = selected.get_meta("id")
+	var rot := fmod(selected.rotation.y + PI / 2, TAU)
+	var pos := snap_pos(selected.position, id, rot)
+	if not fits(id, pos, rot, selected):
+		var spot: Variant = free_spot(id, rot, selected.position, selected)
+		if spot == null:
+			return false
+		pos = spot
+	selected.rotation.y = rot
+	selected.position = pos
+	update_cells()
+	store()
+	return true
+
+
+func begin_drag() -> void:
+	if selected == null:
+		return
+	dragging = true
+	drag_from = selected.position
+	drag_ok = true
+
+
+## Moves the dragged piece over floor point `p` (snapped to the grid, lifted a
+## little). Returns whether it could be put down there.
+func drag_to(p: Vector3) -> bool:
+	if not dragging:
+		return false
+	var id: String = selected.get_meta("id")
+	var pos := snap_pos(p, id, selected.rotation.y)
+	drag_ok = fits(id, pos, selected.rotation.y, selected)
+	selected.position = pos + Vector3(0, LIFT, 0)
+	update_cells()
+	return drag_ok
+
+
+## Puts the dragged piece down, or back where it was if the spot is blocked.
+func end_drag() -> bool:
+	if not dragging:
+		return false
+	dragging = false
+	var ok := drag_ok
+	if ok:
+		selected.position.y = 0.0
 		store()
-
-
-func move_selected(near: Vector3, facing: float) -> void:
-	if selected != null:
-		selected.position = clamp_in_room(near + Basis(Vector3.UP, facing) * Vector3(0, 0, -1.5), selected.get_meta("id"))
-		select(selected)
-		store()
+	else:
+		selected.position = drag_from
+	drag_ok = true
+	update_cells()
+	return ok
 
 
 func pack_selected() -> void:

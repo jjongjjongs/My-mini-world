@@ -14,6 +14,11 @@ func _initialize() -> void:
 	call_deferred("run")
 
 
+## The floor point under a screen point.
+func start_floor(main: Node, at: Vector2) -> Vector3:
+	return main.floor_point(at)
+
+
 func frames(n: int) -> void:
 	for k in n:
 		await physics_frame
@@ -103,6 +108,56 @@ func run() -> void:
 	check((main.level as Home).items.size() == 1, "furniture is there after coming back")
 	var reloaded := SaveData.load_or_new()
 	check(reloaded.furniture.size() == 1 and reloaded.nickname == "테스터", "the save file round-trips")
+
+	# Edit mode: drag furniture on the grid with a finger.
+	var home: Home = main.level
+	main.toggle_edit()
+	var chair: Node3D = home.items[0]
+	var table := home.spawn_item("table", home.snap_pos(Vector3(-2, 0, 0), "table", 0.0), 0.0)
+	var rug := home.spawn_item("rug", home.snap_pos(Vector3(2.5, 0, 1.5), "rug", 0.0), 0.0)
+	await frames(10)
+	check(home.grid.visible, "the floor grid shows while decorating")
+	check(main.item_at(main.cam.unproject_position(rug.global_position)) == rug, "a rug can be picked by touching it")
+	var touch := func(pressed: bool, at: Vector2):
+		var e := InputEventScreenTouch.new()
+		e.index = 0
+		e.pressed = pressed
+		e.position = at
+		root.push_input(e, true)
+	var slide := func(at: Vector2):
+		var e := InputEventScreenDrag.new()
+		e.index = 0
+		e.position = at
+		root.push_input(e, true)
+	var grab_at: Vector2 = main.cam.unproject_position(chair.global_position + Vector3(0, 0.3, 0))
+	var from_pos := chair.position
+	touch.call(true, grab_at)
+	check(home.selected == chair, "touching a piece selects it")
+	slide.call(grab_at + Vector2(30, 0))
+	slide.call(main.cam.unproject_position(table.global_position + Vector3(0, 0.3, 0)))
+	await frames(2)
+	check(home.dragging and not home.drag_ok and not main.edit_panel.visible, "dragging onto another piece shows it is blocked")
+	touch.call(false, main.cam.unproject_position(table.global_position))
+	check(chair.position == from_pos and not home.dragging, "letting go on a blocked spot puts it back")
+	var target := Vector3(1.5, 0, -2.0)
+	await frames(2)
+	touch.call(true, grab_at)
+	slide.call(grab_at + Vector2(30, 0))
+	slide.call(main.cam.unproject_position(target + start_floor(main, grab_at) - from_pos))
+	touch.call(false, main.cam.unproject_position(target))
+	var saved: Dictionary = main.save.furniture[0]
+	check(chair.position.distance_to(target) < 0.3 and chair.position.y == 0.0 and absf(saved.x - chair.position.x) < 0.01,
+		"dragging to a free spot moves it there and saves it")
+	var cell_rect := home.rect_of(chair)
+	check(is_equal_approx(fmod(cell_rect.position.x + 10.0, Home.CELL), 0.0) and is_equal_approx(fmod(cell_rect.position.y + 10.0, Home.CELL), 0.0), "it snaps to the grid")
+	check(home.rotate_selected() and absf(chair.rotation.y - PI / 2) < 0.01, "the selected piece turns")
+	main.toggle_edit()
+	check(not home.grid.visible, "the grid hides after decorating")
+	home.items.erase(table)
+	home.items.erase(rug)
+	table.queue_free()
+	rug.queue_free()
+	home.store()
 
 	# Minigames pay out.
 	main.go_to("game", "coin")

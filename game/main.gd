@@ -22,6 +22,13 @@ var cam_dist := 6.0
 var editing := false
 var edit_panel: Control
 var catalog_row: HBoxContainer
+## Edit mode: buttons floating under the selected piece, and the hint at the top.
+var edit_toolbar: HBoxContainer
+var edit_hint: Label
+## Finger (or -2 for the mouse) holding a piece; the drag starts once it moves.
+var grab_index := -1
+var grab_started := false
+var grab_offset := Vector3.ZERO
 var nearby_action := {}
 var drag_touches := {}
 var press_pos := Vector2.ZERO
@@ -227,14 +234,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Camera: drag with a finger (not the joystick one) or the mouse; wheel or pinch zooms.
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			if editing and grab_index == -1 and grab(event.position):
+				grab_index = event.index
+				return
 			drag_touches[event.index] = event.position
 			press_pos = event.position
 			press_moved = 0.0
+		elif event.index == grab_index:
+			release_grab()
 		else:
 			drag_touches.erase(event.index)
 			if press_moved < 12.0 and editing:
 				pick(event.position)
 	elif event is InputEventScreenDrag:
+		if event.index == grab_index:
+			move_grab(event.position)
+			return
 		if drag_touches.size() >= 2 and drag_touches.has(event.index):
 			var other := Vector2.ZERO
 			for i in drag_touches:
@@ -254,6 +269,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			cam_dist = maxf(3.0, cam_dist - 0.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			cam_dist = minf(11.0, cam_dist + 0.5)
+		elif event.button_index == MOUSE_BUTTON_LEFT and editing and event.pressed and grab_index == -1 and grab(event.position):
+			grab_index = -2
+		elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and grab_index == -2:
+			release_grab()
 		elif event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
 			mouse_down = event.pressed
 			if event.pressed:
@@ -261,6 +280,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press_moved = 0.0
 			elif press_moved < 6.0 and editing:
 				pick(event.position)
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and grab_index == -2:
+		move_grab(event.position)
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and mouse_down:
 		rotate_camera(event.relative)
 		press_moved += event.relative.length()
@@ -294,6 +315,8 @@ func _process(delta: float) -> void:
 	player.running = not Input.is_action_pressed("walk") and dir.length() > 0.75
 	update_camera(delta)
 	update_spots()
+	if editing:
+		update_edit_ui()
 	if place == "game":
 		hud.overlay.text = (level as Minigame).status()
 		if return_timer > 0.0:
@@ -317,6 +340,10 @@ func is_portrait() -> bool:
 
 func update_camera(delta: float) -> void:
 	var target := player.global_position + Vector3(0, 1.0, 0)
+	if editing and level is Home:
+		# Look over the whole room, a little in front of its middle so the
+		# room sits above the furniture panel.
+		target = Basis(Vector3.UP, cam_yaw) * Vector3(0, 1.0, 2.2)
 	var b := Basis(Vector3.UP, cam_yaw) * Basis(Vector3.RIGHT, cam_pitch)
 	var want := target + b * Vector3(0, 0, cam_dist)
 	# Pull in when something solid is between the player and the camera (not inside the house).
@@ -470,16 +497,22 @@ func toggle_edit() -> void:
 	if editing:
 		build_edit_panel()
 		hud.set_play_controls(false)
-		hud.toast("가구를 골라 놓고, 놓인 가구를 눌러 고를 수 있어요", 3.0)
-		cam_pitch = -0.85
-		cam_dist = 9.0
+		(level as Home).show_grid(true)
+		cam_pitch = -1.0
+		cam_dist = 11.0
 	else:
-		if edit_panel != null:
-			edit_panel.queue_free()
-			edit_panel = null
+		if grab_index != -1:
+			release_grab()
+		for c in [edit_panel, edit_toolbar, edit_hint]:
+			if c != null:
+				c.queue_free()
+		edit_panel = null
+		edit_toolbar = null
+		edit_hint = null
 		hud.set_play_controls(true)
 		if level is Home:
 			(level as Home).select(null)
+			(level as Home).show_grid(false)
 		cam_pitch = -0.6
 		cam_dist = 7.0
 
@@ -495,11 +528,7 @@ func build_edit_panel() -> void:
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 8)
 	col.add_child(tools)
-	for t in [["회전", func(): home.rotate_selected()], ["내 앞으로", func(): home.move_selected(player.global_position, player.yaw)],
-			["보관함에 넣기", func():
-				home.pack_selected()
-				refresh_catalog()],
-			["벽지", func():
+	for t in [["벽지", func():
 				save.wall += 1
 				home.apply_colors()
 				save.save()],
@@ -519,6 +548,75 @@ func build_edit_panel() -> void:
 	catalog_row.add_theme_constant_override("separation", 8)
 	scroll.add_child(catalog_row)
 	refresh_catalog()
+	# Buttons for the selected piece, shown under it.
+	edit_toolbar = HBoxContainer.new()
+	edit_toolbar.add_theme_constant_override("separation", 10)
+	edit_toolbar.visible = false
+	hud.root.add_child(edit_toolbar)
+	for t in [["↻ 회전", Color(0.45, 0.6, 0.95), func():
+				if not home.rotate_selected():
+					hud.toast("돌릴 자리가 없어요", 2.0)],
+			["보관", Color(0.95, 0.6, 0.35), func():
+				home.pack_selected()
+				refresh_catalog()],
+			["✓", Color(0.35, 0.78, 0.5), func(): home.select(null)]]:
+		edit_toolbar.add_child(pill(t[0], t[1], t[2]))
+	edit_hint = Label.new()
+	edit_hint.add_theme_font_size_override("font_size", 24)
+	edit_hint.add_theme_color_override("font_outline_color", Color(0.2, 0.15, 0.25))
+	edit_hint.add_theme_constant_override("outline_size", 8)
+	edit_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	edit_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	edit_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.root.add_child(edit_hint)
+	update_edit_ui()
+
+
+func pill(text: String, color: Color, action: Callable) -> Button:
+	var b := Hud.button(text, Vector2(92, 54), 21)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = color.darkened(0.15) if state == "pressed" else color
+		sb.set_corner_radius_all(27)
+		sb.shadow_color = Color(0, 0, 0, 0.18)
+		sb.shadow_size = 4
+		b.add_theme_stylebox_override(state, sb)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)
+	b.pressed.connect(action)
+	return b
+
+
+## Keeps the edit hint, the floating buttons and the panel in step with what
+## is selected or being dragged.
+func update_edit_ui() -> void:
+	if edit_hint == null or not level is Home:
+		return
+	var home := level as Home
+	var view := get_viewport().get_visible_rect().size
+	var moving := grab_started and home.dragging
+	edit_panel.visible = not moving
+	if moving:
+		edit_hint.text = "손을 떼면 여기에 놓여요" if home.drag_ok else "여기에는 놓을 수 없어요"
+	elif home.selected != null:
+		edit_hint.text = "가구를 끌면 옮겨져요"
+	else:
+		edit_hint.text = "가구를 눌러 고르고, 끌어서 옮겨요"
+	edit_hint.offset_top = 110.0 if is_portrait() else 24.0
+	edit_toolbar.visible = home.selected != null and not moving and not cam.is_position_behind(home.selected.global_position)
+	if edit_toolbar.visible:
+		var size := edit_toolbar.get_combined_minimum_size()
+		# Just below the edge of the piece nearest the camera.
+		var n := home.selected
+		var half := home.cell_size(n.get_meta("id"), n.rotation.y) / 2
+		var toward := cam.global_position - n.global_position
+		toward.y = 0.0
+		toward = toward.normalized()
+		var edge := n.global_position + Vector3(toward.x * half.x, 0, toward.z * half.y)
+		var at := cam.unproject_position(edge) + Vector2(-size.x / 2, 14)
+		var bottom := view.y - size.y - 8 - (-edit_panel.offset_top if edit_panel.visible else 0.0)
+		edit_toolbar.position = Vector2(clampf(at.x, 8, view.x - size.x - 8), clampf(at.y, 8, maxf(8.0, bottom)))
 
 
 func refresh_catalog() -> void:
@@ -552,20 +650,65 @@ func buy_or_place(id: String) -> void:
 			hud.toast("코인이 부족해요! 미니게임에서 모아보세요", 2.5)
 			return
 		save.coins -= price
-	home.place_new(id, player.global_position, player.yaw)
+	home.place_new(id)
 	refresh_hud()
 	refresh_catalog()
 
 
-func pick(screen: Vector2) -> void:
+## The piece under a screen point: tall pieces by their collision box, flat
+## ones (rug, cushion) by the floor cells they cover.
+func item_at(screen: Vector2) -> Node3D:
 	if not level is Home:
-		return
+		return null
 	var from := cam.project_ray_origin(screen)
-	var to := from + cam.project_ray_normal(screen) * 60.0
-	var q := PhysicsRayQueryParameters3D.create(from, to, 3, [player.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(screen) * 60.0, 3, [player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var home := level as Home
 	if not hit.is_empty() and hit.collider.has_meta("item"):
-		home.select(hit.collider.get_meta("item"))
-	else:
-		home.select(null)
+		return hit.collider.get_meta("item")
+	var p: Variant = floor_point(screen)
+	return (level as Home).item_on_floor(p) if p != null else null
+
+
+func floor_point(screen: Vector2) -> Variant:
+	return Plane(Vector3.UP, 0.0).intersects_ray(cam.project_ray_origin(screen), cam.project_ray_normal(screen))
+
+
+func pick(screen: Vector2) -> void:
+	if level is Home:
+		(level as Home).select(item_at(screen))
+
+
+## Press on a piece: select it, ready to drag. Returns false if nothing is there.
+func grab(screen: Vector2) -> bool:
+	var n := item_at(screen)
+	var p: Variant = floor_point(screen)
+	if n == null or p == null:
+		return false
+	(level as Home).select(n)
+	grab_started = false
+	grab_offset = n.position - (p as Vector3)
+	grab_offset.y = 0.0
+	press_pos = screen
+	return true
+
+
+func move_grab(screen: Vector2) -> void:
+	var home := level as Home
+	if home == null or home.selected == null:
+		return
+	if not grab_started:
+		if screen.distance_to(press_pos) < 10.0:
+			return
+		grab_started = true
+		home.begin_drag()
+	var p: Variant = floor_point(screen)
+	if p != null:
+		home.drag_to((p as Vector3) + grab_offset)
+
+
+func release_grab() -> void:
+	grab_index = -1
+	if grab_started and level is Home:
+		grab_started = false
+		if not (level as Home).end_drag():
+			hud.toast("여기에는 놓을 수 없어서 제자리로 돌려놨어요", 2.0)
