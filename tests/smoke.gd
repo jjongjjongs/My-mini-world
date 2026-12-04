@@ -60,15 +60,12 @@ func run() -> void:
 	await frames(40)
 	Input.action_release("move_forward")
 	check(p.global_position.distance_to(start) > 1.5, "the player walks")
-	main.hud.joystick.vector = Vector2(0, -0.9)
-	await frames(2)
-	var was_running := p.running
-	main.hud.joystick.vector = Vector2(0, -0.55)
-	await frames(2)
-	check(was_running and p.running and is_equal_approx(p.move_dir.length(), 1.0), "a thumb drifting back a little keeps running at full speed")
-	main.hud.joystick.vector = Vector2(0, -0.3)
-	await frames(2)
-	check(not p.running, "bringing the stick well back walks")
+	var full := true
+	for push: float in [0.9, 0.5, 0.25]:
+		main.hud.joystick.vector = Vector2(0, -push)
+		await frames(2)
+		full = full and p.running and is_equal_approx(p.move_dir.length(), 1.0)
+	check(full, "any push on the stick runs at full speed")
 	main.hud.joystick.vector = Vector2.ZERO
 	await frames(2)
 	p.jump()
