@@ -9,6 +9,8 @@ var thumbnails: Thumbnails
 var updater: Updater
 var fishing: Fishing
 var minimap: Minimap
+var errands: Errands
+var cafe_job: CafeJob
 var save: SaveData
 var hud: Hud
 var player: Resident
@@ -61,6 +63,10 @@ func _ready() -> void:
 	player.setup(save.nickname if save.nickname != "" else "나", save.look)
 	add_child(player)
 	setup_fishing()
+	errands = Errands.new(self)
+	add_child(errands)
+	cafe_job = CafeJob.new()
+	add_child(cafe_job)
 	minimap = Minimap.new()
 	minimap.player = player
 	hud.root.add_child(minimap)
@@ -166,6 +172,8 @@ func go_to(where: String, kind := "") -> void:
 		toggle_edit()
 	if fishing != null:
 		fishing.stop()
+	if cafe_job != null and cafe_job.active:
+		cafe_job.stop()
 	if level != null:
 		level.queue_free()
 		remove_child(level)
@@ -224,6 +232,8 @@ func go_to(where: String, kind := "") -> void:
 	hud.home_button.visible = where != "game"
 	hud.edit_button.visible = where == "home"
 	return_timer = 0.0
+	if errands != null:
+		errands.arrived(where)
 	if level is Shop:
 		(level as Shop).greet()
 
@@ -361,7 +371,10 @@ func _process(delta: float) -> void:
 			fishing.stop()
 		else:
 			player.move_dir = Vector3.ZERO
+	if cafe_job.active:
+		player.move_dir = Vector3.ZERO
 	update_camera(delta)
+	errands.tick(delta)
 	update_spots()
 	if editing:
 		update_edit_ui()
@@ -429,6 +442,9 @@ func update_spots() -> void:
 	if editing:
 		hud.set_action("")
 		return
+	if cafe_job.active:
+		hud.set_action("")
+		return
 	if fishing.active():
 		nearby_action = {"kind": "reel"}
 		hud.set_action("당기기!" if fishing.state == "bite" else "기다리는 중…")
@@ -437,15 +453,21 @@ func update_spots() -> void:
 	var best := 999.0
 	for s in level.spots:
 		var d := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
-		if d < s.radius and d < best:
+		if d < s.radius and d < best and errands.spot_ok(s):
 			best = d
-			nearby_action = s
+			nearby_action = s.duplicate()
+			nearby_action.label = errands.spot_label(s)
 	if nearby_action.is_empty() and player.seat.is_empty():
 		for s in seats_here():
 			var d := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
 			if d < 1.1 and d < best:
 				best = d
 				nearby_action = {"kind": "seat", "label": "눕기" if s.get("lie", false) else "앉기", "seat": s}
+	# Townsfolk with a request for you.
+	if place == "plaza" and player.seat.is_empty() and (nearby_action.is_empty() or nearby_action.kind == "buy"):
+		var r := errands.request_action()
+		if not r.is_empty():
+			nearby_action = r
 	if not player.seat.is_empty():
 		nearby_action = {"kind": "stand", "label": "일어나기"}
 	elif player.held_kind == "flowers" and nearby_action.get("kind", "buy") == "buy" and nearest_npc(2.2) != null:
@@ -483,6 +505,16 @@ func do_action() -> void:
 			open_creator(false)
 		"use":
 			use_held()
+		"hear":
+			errands.hear(nearby_action.who)
+		"deliver":
+			errands.deliver(nearby_action.who)
+		"mail":
+			errands.open_mail()
+		"sell":
+			errands.sell()
+		"job":
+			cafe_job.start(self, level as Shop)
 		"game":
 			go_to("game", nearby_action.data)
 		"seat":

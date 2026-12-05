@@ -15,6 +15,7 @@ const INK := Color(0.28, 0.22, 0.35)
 var ui_theme: Theme
 var root: Control
 var coins_label: Label
+var quest_label: Label
 var name_label: Label
 var joystick: Joystick
 var action_button: Button
@@ -108,6 +109,12 @@ func _ready() -> void:
 	coins_label = Label.new()
 	coins_label.add_theme_color_override("font_color", Color(0.85, 0.55, 0.05))
 	row.add_child(coins_label)
+	# What you have promised to bring someone.
+	quest_label = Label.new()
+	quest_label.add_theme_color_override("font_color", Color(0.85, 0.35, 0.5))
+	quest_label.add_theme_font_size_override("font_size", 20)
+	quest_label.visible = false
+	row.add_child(quest_label)
 
 	# Top right: menu.
 	menu_bar = HBoxContainer.new()
@@ -261,6 +268,11 @@ func _process(delta: float) -> void:
 	if toast_time > 0.0:
 		toast_time -= delta
 		toast_label.modulate.a = clampf(toast_time, 0.0, 1.0)
+
+
+func set_quest(text: String) -> void:
+	quest_label.text = text
+	quest_label.visible = text != ""
 
 
 func set_profile(nick: String, coins: int) -> void:

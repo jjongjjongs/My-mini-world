@@ -15,7 +15,7 @@ const INFO := [
 	["나무", "어서 오세요! 마음에 드는 가구를 골라 봐요.", Color(0.8, 0.62, 0.45), ""],
 	["크림", "갓 구운 빵 있어요! 따끈따끈해요~", Color(0.95, 0.85, 0.7), "bread"],
 	["새싹", "꽃다발 하나 사서 친구한테 선물해 봐요!", Color(0.86, 0.94, 0.84), "flowers"],
-	["방울", "어서 오세요~ 풍선 하나 가져가요!", Color(0.88, 0.86, 0.98), "balloon"],
+	["방울", "어서 오세요~ 풍선도 있고, 주운 조개도 사요!", Color(0.88, 0.86, 0.98), "balloon"],
 ]
 
 var index := 0
@@ -211,6 +211,10 @@ func build_cafe() -> void:
 		pendant(p + Vector3(0, 2.1, 0), Color(1.0, 0.85, 0.55))
 	plant(Vector3(4.4, 0, -3.4))
 	plant(Vector3(-4.4, 0, 3.4))
+	# The part-time job: work behind the counter for a minute.
+	spots.append({"kind": "job", "pos": Vector3(2.7, 0, -2.3), "radius": 1.0, "label": "아르바이트 하기"})
+	var help := label("아르바이트 구해요!", Vector3(2.7, 1.5, -2.55), 30, Color.WHITE, accent.darkened(0.3))
+	help.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 
 
 # ------------------------------------------------------------- clothes ---
@@ -388,6 +392,10 @@ func build_variety() -> void:
 		wall_shelf(Vector3(side * 3.6, 0, -ROOM.y / 2 + 0.3), 2.4, 3, goods)
 	for x: float in [-2.0, 2.0]:
 		wall_shelf(Vector3(x, 0, 0.8), 2.6, 2, goods)
+	# Where shells and clovers you picked up are bought.
+	spots.append({"kind": "sell", "pos": Vector3(-1.5, 0, -1.9), "radius": 0.9, "label": "주운 것 팔기"})
+	var sign := label("조개·클로버 삽니다", Vector3(-1.5, 1.25, -2.25), 30, Color.WHITE, accent.darkened(0.3))
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	# A bunch of balloons tied to the counter.
 	for k in 7:
 		var a := TAU * k / 7.0

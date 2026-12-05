@@ -25,6 +25,8 @@ var sea_y := -INF
 ## Where you come out of your house, and which way you face.
 var home_front := Vector3.ZERO
 var home_yaw := 0.0
+## Floats over your mailbox while a present is waiting in it.
+var mail_marker: Label3D
 
 
 ## How deep the water is over the ground at `p` (0: dry land).
@@ -427,6 +429,10 @@ func house(pos: Vector3, yaw: float, wall: Color, roof: Color, title: String, mi
 		# Mailbox.
 		mesh_at(self, cyl(0.05, 0.05, 1.0), mat(Color(0.4, 0.3, 0.25)), pos + rot * Vector3(-2.2, 0.5, front - 1.2))
 		mesh_at(self, box(Vector3(0.35, 0.3, 0.5)), mat(Color(0.95, 0.4, 0.4)), pos + rot * Vector3(-2.2, 1.1, front - 1.2), rot)
+		solid_cyl(pos + rot * Vector3(-2.2, 0, front - 1.2), 0.2, 1.3)
+		spots.append({"kind": "mail", "pos": pos + rot * Vector3(-1.5, 0, front - 1.4), "radius": 1.0, "label": "우편함 열기"})
+		mail_marker = label("!", pos + rot * Vector3(-2.2, 1.9, front - 1.2), 110, Color(1, 0.85, 0.2), Color(0.55, 0.3, 0.1))
+		mail_marker.visible = false
 
 
 func portal(pos: Vector3, yaw: float, color: Color, kind: String, title: String) -> void:

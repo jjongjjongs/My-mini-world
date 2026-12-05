@@ -110,6 +110,11 @@ func _draw() -> void:
 		if is_instance_valid(n):
 			var q := to_map(n.global_position, mid, span, inner)
 			if inner.has_point(q):
+				if str(n.get("request")) not in ["", "<null>"]:
+					# Someone with a request for you: a bigger orange dot.
+					draw_circle(q, 7.0, Color(1, 0.55, 0.2))
+					draw_arc(q, 7.0, 0, TAU, 14, Color.WHITE, 2.0)
+					continue
 				draw_circle(q, 5.0 if big else 4.0, DOT)
 				draw_arc(q, 5.0 if big else 4.0, 0, TAU, 12, Color(0.3, 0.25, 0.3, 0.6), 1.5)
 	if big:

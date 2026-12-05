@@ -165,6 +165,25 @@ func keep(pos: Vector2, size: Vector2) -> void:
 	rects.append(Rect2(pos - size / 2, size))
 
 
+## A random place for something to pick up: on the beach (shells) or in the
+## grass away from paths, buildings and the lake (clovers).
+func find_spot(where: String, rng: RandomNumberGenerator) -> Vector3:
+	for k in 60:
+		if where == "beach":
+			var a := rng.randf() * TAU
+			var u := sqrt(rng.randf())
+			var p := Vector2(10, 52) + Vector2(cos(a) * 24.0, sin(a) * 12.0) * u
+			if p.y > 46.5 and p.length() < R - 1.5:
+				return Vector3(p.x, 0.08, p.y)
+		else:
+			var p := Vector2(rng.randf_range(-R, R), rng.randf_range(-R, R))
+			var d := p - Vector2(lake_c.x, lake_c.z)
+			var in_lake := Vector2(d.x / lake_r.x, d.y / lake_r.y).length() < 1.4
+			if open_at(p) and not in_lake and p.length() < R - 6.0 and p.y < 38.0:
+				return Vector3(p.x, 0.02, p.y)
+	return Vector3(0, 0.02, 14)
+
+
 func open_at(p: Vector2) -> bool:
 	if p.length() > R - 3.0:
 		return false

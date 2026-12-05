@@ -7,7 +7,7 @@ const NAMES := ["모모", "토리", "새봄", "루루", "하리", "도담", "보
 const IDLE_LINES := [
 	"오늘 날씨 진짜 좋다~", "분수 소리 들으면 마음이 편해져", "코인 러시 해봤어? 재밌어!",
 	"점프 챌린지 꼭대기 가봤어?", "집 꾸미는 거 너무 좋아", "누가 같이 춤출래?", "배고프다… 카페 갈까",
-	"호수에서 낚시해 봤어?", "바닷가에서 물놀이하자!", "부표 있는 데까지 수영해 봤어?", "하늘 카페 딸기 라떼 맛있더라", "잡화점에서 풍선 샀어!", "빵집 앞에만 가면 배고파져",
+	"호수에서 낚시해 봤어?", "바닷가에서 물놀이하자!", "부표 있는 데까지 수영해 봤어?", "하늘 카페 딸기 라떼 맛있더라", "잡화점에서 풍선 샀어!", "바닷가에서 조개 주웠다!", "네잎클로버 찾으면 행운이래", "빵집 앞에만 가면 배고파져",
 	"미니월드에 온 걸 환영해!", "꽃이 활짝 폈네", "나 오늘 새 옷 입었어!",
 ]
 const REPLIES := [
@@ -16,7 +16,8 @@ const REPLIES := [
 	[["뭐해", "뭐 해", "심심"], ["그냥 산책 중이야", "광장 구경하고 있었어", "같이 놀래?", "바다에 발 담그러 갈래?"]],
 	[["춤", "댄스", "dance"], ["좋아! 같이 추자 ♪", "음악 시작~!"]],
 	[["예쁘", "귀엽", "멋지", "멋있"], ["헤헤 고마워!", "너도 진짜 귀여워!", "부끄럽다…"]],
-	[["코인", "돈", "게임"], ["코인은 미니게임에서 모을 수 있어!", "놀이 구역 포털에서 코인 러시를 할 수 있어", "호수에서 물고기를 낚으면 코인을 받아!"]],
+	[["코인", "돈", "게임"], ["코인은 미니게임에서 모을 수 있어!", "놀이 구역 포털에서 코인 러시를 할 수 있어", "호수에서 물고기를 낚으면 코인을 받아!",
+		"머리 위에 !가 뜬 친구 부탁을 들어주면 코인을 줘", "하늘 카페에서 아르바이트를 할 수 있대!", "우편함에 매일 선물이 온대"]],
 	[["집", "가구"], ["주택가 우체통 있는 집이 네 집이야!", "가구는 집 안에서 꾸미기 버튼을 눌러봐"]],
 	[["고마", "땡큐", "thank"], ["천만에~", "언제든지!"]],
 	[["잘가", "바이", "bye", "안녕히"], ["또 봐!", "잘 가~ 다음에 또 놀자"]],
@@ -37,11 +38,16 @@ var timer := 0.0
 var stuck := 0.0
 var last_pos := Vector3.ZERO
 var greeted := {}
+## Something this resident has asked for ("" for nothing), and whether the
+## player has heard the request; a mark floats over their head meanwhile.
+var request := ""
+var request_taken := false
+var marker: Label3D
 
 
 ## Every character residents can say, plus their names.
 static func all_text() -> String:
-	var parts: Array = NAMES + IDLE_LINES + GREETINGS
+	var parts: Array = NAMES + IDLE_LINES + GREETINGS + Errands.ASK.values() + [Errands.CALL, Errands.THANKS, "!?"]
 	for r in REPLIES:
 		parts += r[1]
 	return "".join(parts)
@@ -78,6 +84,17 @@ func setup_npc(w: World, seed_: int, name_: String) -> void:
 	bounds = w.bounds
 	world = w
 	timer = rng.randf_range(0.5, 3.0)
+	marker = make_label("!", 96, Color(1, 0.85, 0.2), Color(0.55, 0.3, 0.1))
+	marker.outline_size = 24
+	marker.position = tag.position + Vector3(0, 0.42, 0)
+	marker.visible = false
+
+
+func set_request(kind: String, taken: bool) -> void:
+	request = kind
+	request_taken = taken
+	marker.visible = kind != ""
+	marker.text = "?" if taken else "!"
 
 
 func _physics_process(delta: float) -> void:
@@ -126,6 +143,13 @@ func think(delta: float) -> void:
 
 
 func choose() -> void:
+	# Waiting for the player to help: stay put, waving now and then.
+	if request != "":
+		if rng.randf() < 0.3:
+			play_emote("wave")
+		state = "idle"
+		timer = rng.randf_range(3.0, 6.0)
+		return
 	var roll := rng.randf()
 	if roll < 0.18 and world.seats.size() > 0:
 		go(world.seats[rng.randi() % world.seats.size()].pos, "sit")

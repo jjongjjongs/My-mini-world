@@ -282,6 +282,101 @@ func run() -> void:
 	main.go_to("plaza")
 	await frames(3)
 
+	# Ways to earn coins around the village.
+	var errands: Errands = main.errands
+	# A resident asks for bread; bring it and get paid.
+	errands.requests.clear()
+	for n: Townsfolk in main.npcs:
+		n.set_request("", false)
+	errands.new_request()
+	var asker: Townsfolk = main.npcs.filter(func(n): return n.request != "")[0]
+	check(asker.marker.visible and asker.marker.text == "!", "a resident with a request shows a mark")
+	asker.state = "idle"
+	asker.timer = 99.0
+	p.global_position = asker.global_position + Vector3(0.9, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "%s의 부탁 듣기" % asker.nickname, "you can hear their request")
+	main.do_action()
+	check(asker.request_taken and main.hud.quest_label.visible, "the request is noted at the top of the screen")
+	p.hold(asker.request)
+	p.global_position = asker.global_position + Vector3(0.9, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	var coins_req: int = main.save.coins
+	var reward: int = Errands.REWARD[asker.request]
+	main.do_action()
+	check(main.save.coins == coins_req + reward and asker.request == "" and p.held_kind == "" and not main.hud.quest_label.visible,
+		"bringing what they asked for pays coins")
+	# Shells on the beach and clovers in the grass: walk over them to pick up.
+	check(errands.finds.size() == Errands.MAX_BEACH + Errands.MAX_CLOVERS and errands.find_nodes.size() == errands.finds.size(),
+		"shells and clovers lie around the village")
+	var clover: Dictionary = errands.finds.filter(func(f): return f.name == "네잎클로버")[0]
+	p.global_position = clover.pos + Vector3(0, 0.3, 0)
+	await frames(5)
+	check(int(main.save.bag.get("네잎클로버", 0)) == 1 and errands.finds.size() == Errands.MAX_BEACH + Errands.MAX_CLOVERS - 1,
+		"walking over a clover picks it up")
+	main.save.bag["조개"] = 2
+	main.go_to("shop", "5")
+	await frames(3)
+	p.global_position = Vector3(-1.5, 0.2, -1.9)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "주운 것 팔기 · 3개 · 코인 21", "the variety shop buys what you found")
+	var coins_sell: int = main.save.coins
+	main.do_action()
+	check(main.save.coins == coins_sell + 21 and main.save.bag.is_empty(), "selling empties the bag for coins")
+	# A shift at the cafe.
+	main.go_to("shop", "0")
+	await frames(3)
+	var job_spot: Dictionary = main.level.spots.filter(func(s): return s.kind == "job")[0]
+	p.global_position = job_spot.pos + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "아르바이트 하기", "the cafe offers a part-time job")
+	main.do_action()
+	var job: CafeJob = main.cafe_job
+	check(job.active and job.buttons != null and not main.hud.menu_bar.visible, "the job starts with drink buttons")
+	var waited := 0
+	while job.state != "waiting" and waited < 400:
+		await frames(1)
+		waited += 1
+	check(job.state == "waiting" and job.customer.bubble.text.contains(CafeJob.DRINKS[job.order][0]), "a customer comes in and orders")
+	job.serve(job.order)
+	check(job.coins == 3 and job.served == 1, "serving the right drink earns coins")
+	waited = 0
+	while job.state != "waiting" and waited < 400:
+		await frames(1)
+		waited += 1
+	job.serve((job.order + 1) % CafeJob.DRINKS.size())
+	check(job.coins == 3 and job.streak == 0, "the wrong drink earns nothing")
+	var coins_job: int = main.save.coins
+	job.time_left = 0.01
+	await frames(3)
+	check(not job.active and main.save.coins == coins_job + 3 and main.hud.menu_bar.visible and int(main.save.best.get("cafe", 0)) == 3,
+		"at the end of the shift you are paid")
+	# The mailbox at home: a present once a day, more for days in a row.
+	main.go_to("plaza")
+	await frames(3)
+	main.save.last_claim = Errands.day_before(Errands.today())
+	main.save.streak = 2
+	errands.update_mail()
+	check((main.level as Village).mail_marker.visible, "a mark shows a present waiting in the mailbox")
+	var mail: Dictionary = main.level.spots.filter(func(s): return s.kind == "mail")[0]
+	p.global_position = mail.pos + Vector3(0, 0.2, 0)
+	await frames(3)
+	main.update_spots()
+	check(main.hud.action_button.text == "우편함 열기", "you can open the mailbox")
+	var coins_mail: int = main.save.coins
+	main.do_action()
+	check(main.save.streak == 3 and main.save.coins == coins_mail + 40 and main.save.last_claim == Errands.today(), "a third day in a row pays 40 coins")
+	main.update_spots()
+	check(main.nearby_action.get("kind", "") != "mail" and not (main.level as Village).mail_marker.visible, "and only once a day")
+	main.save.last_claim = "2020-01-01"
+	main.save.streak = 9
+	errands.open_mail()
+	check(main.save.streak == 1, "missing a day starts the count again")
+
 	# Home: buy and place furniture, then it is still there after reloading.
 	main.go_to("home")
 	await frames(3)

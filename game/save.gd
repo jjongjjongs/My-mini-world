@@ -13,6 +13,9 @@ var wall := 0
 var floor_style := 0
 var best := {}           # minigame -> best score
 var fish := {}           # fish name -> how many caught
+var bag := {}            # things picked up (shells, clovers) -> how many
+var last_claim := ""     # the day the mailbox present was last opened
+var streak := 0          # days in a row the mailbox was opened
 var settings := {"sound": true, "music": true}
 
 
@@ -27,6 +30,7 @@ func to_dict() -> Dictionary:
 	return {
 		"nickname": nickname, "look": l, "coins": coins, "inventory": inventory, "furniture": furniture,
 		"wall": wall, "floor": floor_style, "best": best, "fish": fish, "settings": settings,
+		"bag": bag, "last_claim": last_claim, "streak": streak,
 	}
 
 
@@ -39,6 +43,9 @@ func from_dict(d: Dictionary) -> void:
 	floor_style = int(d.get("floor", 0))
 	best = d.get("best", {})
 	fish = d.get("fish", {})
+	bag = d.get("bag", {})
+	last_claim = str(d.get("last_claim", ""))
+	streak = int(d.get("streak", 0))
 	settings.merge(d.get("settings", {}), true)
 	look = {}
 	var defaults := Avatar.default_look()
