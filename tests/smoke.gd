@@ -309,13 +309,23 @@ func run() -> void:
 	check(main.save.coins == coins_req + reward and asker.request == "" and p.held_kind == "" and not main.hud.quest_label.visible,
 		"bringing what they asked for pays coins")
 	# Shells on the beach and clovers in the grass: walk over them to pick up.
-	check(errands.finds.size() == Errands.MAX_BEACH + Errands.MAX_CLOVERS and errands.find_nodes.size() == errands.finds.size(),
+	# The player may have walked over some already; count what lies around now.
+	check(errands.finds.size() > 0 and errands.find_nodes.size() == errands.finds.size(),
 		"shells and clovers lie around the village")
-	var clover: Dictionary = errands.finds.filter(func(f): return f.name == "네잎클로버")[0]
+	var clovers: Array = errands.finds.filter(func(f): return f.name == "네잎클로버")
+	if clovers.is_empty():
+		errands.add_find("grass")
+		errands.find_nodes.append(errands.make_find(errands.finds[-1]))
+		clovers = [errands.finds[-1]]
+	var clover: Dictionary = clovers[0]
+	var had_clovers := int(main.save.bag.get("네잎클로버", 0))
+	var lying := errands.finds.size()
+	errands.find_timer = 100.0
 	p.global_position = clover.pos + Vector3(0, 0.3, 0)
 	await frames(5)
-	check(int(main.save.bag.get("네잎클로버", 0)) == 1 and errands.finds.size() == Errands.MAX_BEACH + Errands.MAX_CLOVERS - 1,
+	check(int(main.save.bag.get("네잎클로버", 0)) == had_clovers + 1 and errands.finds.size() < lying and not errands.finds.has(clover),
 		"walking over a clover picks it up")
+	main.save.bag = {"네잎클로버": 1}
 	main.save.bag["조개"] = 2
 	main.go_to("shop", "5")
 	await frames(3)
