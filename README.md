@@ -48,7 +48,8 @@
 - 아이콘: `godot --headless --path . --script res://ci/make_icon.gd`
 - GitHub Actions가 푸시마다 테스트하고 APK와 웹 빌드를 만들며, main에 올라가면 웹 빌드를 GitHub Pages에 올립니다.
   수동 실행(workflow_dispatch)이나 커밋 메시지가 `Release `로 시작하는 푸시는 `release-version.txt`의 버전으로
-  릴리스 `pixelhero-v<버전>`을 올립니다(저장소 비밀 `ANDROID_SIGNING` 필요).
+  릴리스를 올립니다(저장소 비밀 `ANDROID_SIGNING` 필요). 릴리스는 하나뿐이고, 새 버전이 나오면 그 릴리스의
+  태그를 `pixelhero-v<버전>`으로 옮기고 파일을 새 것으로 바꿉니다.
 
 ## 글꼴
 

@@ -3,8 +3,9 @@ name: Pixel Hero build
 # throwaway key) and upload artifacts.
 # Release build: a manual run, or a push whose commit message starts with
 # "Release ". Requires ANDROID_SIGNING, installs and launches the APK on an
-# Android 15 emulator, then publishes the APK and the zipped web build as
-# release pixelhero-v<version>.
+# Android 15 emulator, then publishes the APK and the zipped web build.
+# There is only ever one release: each new version moves it to the tag
+# pixelhero-v<version>, uploads the new files and removes the old ones.
 # Pushes to main and manual runs also deploy the web build to GitHub Pages
 # (Settings > Pages > Source must be "GitHub Actions").
 on:
@@ -137,17 +138,22 @@ jobs:
       group: publish-pixelhero
       cancel-in-progress: false
     steps:
-      - name: Publish the APK and web build as a release
+      - name: Move the release to the new version
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.game_version }}
           REVISION: ${{ needs.build.outputs.game_commit }}
         run: |
           set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
           tag="pixelhero-v$VERSION"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $tag already exists. Raise release-version.txt for a new release."
-            exit 1
+          old=$(gh api "repos/$repo/releases?per_page=100" --jq '.[].tag_name | select(startswith("pixelhero-v"))' | sort -V | tail -1)
+          if [[ -n "$old" ]]; then
+            newest=$(printf '%s\n%s\n' "${old#pixelhero-v}" "$VERSION" | sort -V | tail -1)
+            if [[ "$old" == "$tag" || "$newest" != "$VERSION" ]]; then
+              echo "::error::The release is at ${old#pixelhero-v}. Raise release-version.txt above it."
+              exit 1
+            fi
           fi
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name PixelHero-android-arm64 --dir apk
           (cd apk && sha256sum -c SHA256SUMS.txt)
@@ -166,5 +172,23 @@ jobs:
             echo
             echo "![플레이 화면](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/docs/images/snow.png)"
           } > notes.md
-          gh release create "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$REVISION" \
-            --title "픽셀 용사 키우기 $VERSION" --notes-file notes.md
+          title="픽셀 용사 키우기 $VERSION"
+          if [[ -z "$old" ]]; then
+            gh release create "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$repo" --target "$REVISION" \
+              --title "$title" --notes-file notes.md
+            exit 0
+          fi
+          # Same release, new tag: the new files go up before the old ones go away,
+          # so there is always an APK to download.
+          id=$(gh api "repos/$repo/releases/tags/$old" --jq .id)
+          gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$REVISION" >/dev/null
+          gh api -X PATCH "repos/$repo/releases/$id" -f tag_name="$tag" -f name="$title" \
+            -F body=@notes.md -f make_latest=true >/dev/null
+          gh release upload "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$repo" --clobber
+          gh api "repos/$repo/releases/$id/assets?per_page=100" --jq '.[] | [.id, .name] | @tsv' |
+            while IFS=$'\t' read -r asset name; do
+              if [[ "$name" != "$apk" && "$name" != "$web" && "$name" != SHA256SUMS.txt ]]; then
+                gh api -X DELETE "repos/$repo/releases/assets/$asset"
+              fi
+            done
+          gh api -X DELETE "repos/$repo/git/refs/tags/$old"
