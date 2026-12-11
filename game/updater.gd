@@ -11,7 +11,7 @@ signal progress(fraction: float)
 signal failed(message: String)
 signal installing
 
-const RELEASES := "https://api.github.com/repos/jjongjjongs/My-mini-world/releases?per_page=30"
+const RELEASES := "https://api.github.com/repos/jjongjjongs/pixel-hero-idle/releases?per_page=30"
 const DIR := "user://update"
 const TAG_PREFIX := "pixelhero-v"
 
