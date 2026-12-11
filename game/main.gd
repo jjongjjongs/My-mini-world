@@ -36,6 +36,7 @@ var boss_bar: ProgressBar
 var boss_time: Label
 var boss_button: Button
 var auto_boss_button: Button
+var speed_button: Button
 ## The six skill slots under the fight.
 var slot_buttons: Array = []
 ## The weapon shown large in 무기.
@@ -52,6 +53,7 @@ var drag_press := false
 var dragging := false
 var drag_target: Control = null
 var fling := 0.0
+var header_count: Label
 var hold_button: Button = null
 var hold_action := Callable()
 var hold_t := 0.0
@@ -71,8 +73,13 @@ var popup: Control
 var shade: Texture2D
 
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
 func _ready() -> void:
 	state = GameState.load_or_new()
+	Engine.time_scale = state.speed
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.on = state.sound
@@ -178,6 +185,14 @@ func build_battle(col: VBoxContainer) -> void:
 			battle.challenge_boss()
 		refresh_stage())
 	box.add_child(auto_boss_button)
+	speed_button = Ui.button("", Ui.GREY, Vector2(108, 36), 15)
+	speed_button.position = Vector2(size.x - 118, 176)
+	speed_button.pressed.connect(func():
+		state.speed = state.speed % GameState.MAX_SPEED + 1
+		Engine.time_scale = state.speed
+		save_game()
+		refresh_stage())
+	box.add_child(speed_button)
 	# The land or boss name as the fight changes, drawn here in the UI font
 	# rather than in the fight's tiny pixels.
 	battle.banner.visible = false
@@ -399,7 +414,8 @@ func build_content(col: VBoxContainer) -> void:
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(p)
 	scroll = ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Never as wide as what's in it: a long line is cut, the screen stays put.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroll.get_v_scroll_bar().custom_minimum_size.x = 6
 	scroll.scroll_deadzone = 100000  # our own dragging below does it
 	p.add_child(scroll)
@@ -527,16 +543,18 @@ func add_row(key: Variant) -> void:
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	texts.add_theme_constant_override("separation", 4)
 	row.add_child(texts)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
+	# Flow boxes wrap long numbers onto a new line instead of widening
+	# the row (and with it the whole screen).
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("h_separation", 10)
 	texts.add_child(head)
 	var title := Ui.text("", 27)
 	head.add_child(title)
 	var lvl := Ui.text("", 24, Ui.GOLD, true, true)
 	lvl.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(lvl)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
+	var line := HFlowContainer.new()
+	line.add_theme_constant_override("h_separation", 8)
 	texts.add_child(line)
 	var info := Ui.text("", 22, Ui.SOFT, false)
 	line.add_child(info)
@@ -661,6 +679,7 @@ func tab_header(title: String, icon: Texture2D, count_icon: Texture2D, count: St
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(t)
 	var v := Ui.text(count, 22, Color.WHITE, true, true)
+	header_count = v
 	var c := Ui.capsule(Ui.picture(count_icon, 30), v, 170)
 	c.add_theme_stylebox_override("panel", Ui.flat(Ui.NAVY_DEEP, 22, 0, 2, Ui.CARD_EDGE))
 	row.add_child(c)
@@ -1019,19 +1038,26 @@ func skill_row(id: String) -> void:
 	var what := Ui.text(state.skill_text(id), 19, Ui.SOFT, false)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	texts.add_child(what)
-	var cost := state.book_cost(id)
-	var up := Ui.button("레벨 업\nx%s" % ("0" if state.unlimited else str(cost)), Ui.GOLD.darkened(0.1), Vector2(112, 76), 20)
+	var up := Ui.button("", Ui.GOLD.darkened(0.1), Vector2(112, 76), 20)
 	up.icon = Ui.pic("BookLight")
 	up.expand_icon = true
 	up.add_theme_constant_override("icon_max_width", 26)
 	up.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	up.disabled = state.books < cost
 	up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	up.pressed.connect(func():
+	var show := func():
+		var cost := state.book_cost(id)
+		up.text = "레벨 업\nx%s" % ("0" if state.unlimited else str(cost))
+		up.disabled = state.books < cost
+		lv.text = "Lv.%d" % state.skill_level(id)
+		what.text = state.skill_text(id)
+		header_count.text = "스킬북 %s" % ("무한" if state.unlimited else Num.fmt(state.books))
+	show.call()
+	# A tap levels once; holding keeps levelling while the books last.
+	hold_repeat(up, func():
 		if state.level_skill(id):
 			sfx.play("buy")
-			save_game()
-			show_tab("skills"))
+			show.call())
+	up.button_up.connect(save_game)
 	row.add_child(up)
 
 
@@ -1217,7 +1243,9 @@ func let_go(c: Control) -> void:
 
 # ------------------------------------------------------------- per frame ---
 
-func _process(delta: float) -> void:
+func _process(game_delta: float) -> void:
+	# The fight runs at the chosen speed; the menus keep real time.
+	var delta := game_delta / maxf(Engine.time_scale, 0.001)
 	state.top_up()
 	tick_hold(delta)
 	if not dragging and absf(fling) > 20.0:
@@ -1277,6 +1305,8 @@ func refresh_stage() -> void:
 	stage_plate.reset_size()
 	auto_boss_button.text = "자동 보스 %s" % ("ON" if state.auto_boss else "OFF")
 	Ui.style_button(auto_boss_button, Ui.GREEN if state.auto_boss else Ui.GREY)
+	speed_button.text = "배속 x%d" % state.speed
+	Ui.style_button(speed_button, [Ui.GREY, Ui.BLUE, Ui.PURPLE][state.speed - 1])
 
 
 func refresh_skills() -> void:

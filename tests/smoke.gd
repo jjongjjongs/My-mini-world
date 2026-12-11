@@ -44,7 +44,7 @@ func run() -> void:
 	# Numbers.
 	check(Num.fmt(0) == "0" and Num.fmt(999) == "999" and Num.fmt(1234) == "1,234", "small numbers")
 	check(Num.fmt(12345) == "1.23만" and Num.fmt(123456) == "12.3만" and Num.fmt(1.0e8) == "1억", "만 and 억")
-	check(Num.fmt(3.5e12) == "3.5조" and Num.fmt(1.0e60).contains("e"), "bigger units, then exponents")
+	check(Num.fmt(3.5e12) == "3.5조" and Num.fmt(1.0e80).contains("e"), "bigger units, then exponents")
 	check(Num.duration(3725) == "1시간 2분" and Num.duration(65) == "1분 5초", "durations")
 
 	# Costs and buying.
@@ -330,6 +330,44 @@ func run() -> void:
 	var lv2 := st.level("atk")
 	await frames(10)
 	check(st.level("atk") == lv2, "letting go stops it")
+	check(Num.fmt(1.05e60) == "1.05나유타" and Num.fmt(3.0e68) == "3무량대수", "units past 극")
+	# Huge numbers wrap inside the row; the screen never grows wider.
+	main.show_tab("allies")
+	st.allies[3] = 1300
+	main.refresh_rows()
+	await frames(3)
+	check(main.size.x <= 541.0 and main.content.size.x <= 541.0 and main.scroll.get_global_rect().end.x <= 541.0, "long numbers don't widen the screen")
+	main.show_tab("hero")
+	await frames(1)
+	# Speed.
+	main.speed_button.pressed.emit()
+	check(st.speed == 2 and Engine.time_scale == 2.0 and main.speed_button.text == "배속 x2", "배속 x2")
+	main.speed_button.pressed.emit()
+	main.speed_button.pressed.emit()
+	check(st.speed == 1 and Engine.time_scale == 1.0, "배속 goes round to x1")
+	var sd := GameState.new()
+	sd.speed = 3
+	var sd2 := GameState.new()
+	sd2.from_dict(sd.to_dict())
+	check(sd2.speed == 3, "배속 is saved")
+	# Skills level in place, and keep levelling while held.
+	st.best_stage = 40
+	st.books = 1000
+	main.show_tab("skills")
+	await frames(2)
+	var ups: Array = main.content.find_children("*", "Button", true, false).filter(func(x): return x.text.begins_with("레벨 업"))
+	var up0: Button = ups[0]
+	var sl := st.skill_level("whirl")
+	main.scroll.ensure_control_visible(up0)
+	await frames(2)
+	var uat := up0.get_global_rect().get_center()
+	await mouse(uat, true)
+	await mouse(uat, false)
+	check(st.skill_level("whirl") == sl + 1 and is_instance_valid(up0), "a tap levels a skill once, in place")
+	await mouse(uat, true)
+	await frames(60)
+	await mouse(uat, false)
+	check(st.skill_level("whirl") >= sl + 4, "holding 레벨 업 keeps levelling")
 	main.fling = 0.0
 	st.weapons[45] = [1, 0]
 	main.show_tab("weapons")

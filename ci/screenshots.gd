@@ -85,6 +85,13 @@ func run() -> void:
 	main.show_tab("skills")
 	await wait(10)
 	await shot("skills")
+	w.allies = [1409, 1378, 1346, 1315, 0]
+	w.upgrades["atk"] = 2019
+	w.speed = 2
+	main.show_tab("allies")
+	await wait(10)
+	await shot("big_numbers")
+	w.speed = 1
 	await play(8, 25, [12, 6, 0, 0, 0], 10)
 	await wait(130)
 	await shot("field_boss")

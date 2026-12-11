@@ -101,6 +101,9 @@ var best_stage := 1
 ## player tries the boss again (or auto-try is on).
 var farming := false
 var auto_boss := true
+## How fast the fight runs: 1, 2 or 3 times.
+var speed := 1
+const MAX_SPEED := 3
 var auto_skills := false
 var upgrades := {}
 var allies := [0, 0, 0, 0, 0]
@@ -569,7 +572,7 @@ func to_dict() -> Dictionary:
 	return {
 		"gold": gold, "gems": gems, "books": books, "unlimited": unlimited,
 		"weapons": weapon_list(), "weapon": weapon, "skill_levels": skill_levels, "equipped": equipped, "known": known, "top_stage": top_stage, "souls": souls, "stage": stage, "kills": kills, "best_stage": best_stage,
-		"farming": farming, "auto_boss": auto_boss, "auto_skills": auto_skills, "upgrades": upgrades,
+		"farming": farming, "auto_boss": auto_boss, "speed": speed, "auto_skills": auto_skills, "upgrades": upgrades,
 		"allies": allies, "rebirths": rebirths, "last_time": last_time, "total_kills": total_kills,
 		"total_gold": total_gold, "sound": sound,
 	}
@@ -607,6 +610,7 @@ func from_dict(d: Dictionary) -> void:
 	best_stage = maxi(stage, int(d.get("best_stage", 1)))
 	farming = bool(d.get("farming", false))
 	auto_boss = bool(d.get("auto_boss", true))
+	speed = clampi(int(d.get("speed", 1)), 1, MAX_SPEED)
 	auto_skills = bool(d.get("auto_skills", false))
 	var u: Dictionary = d.get("upgrades", {})
 	for id in UPGRADES:

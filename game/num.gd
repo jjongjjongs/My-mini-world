@@ -2,7 +2,7 @@ class_name Num
 extends RefCounted
 ## Big numbers in Korean units: 1,234 → 1.23만 → 4.56억 → 7.89조 …
 
-const UNITS := ["", "만", "억", "조", "경", "해", "자", "양", "구", "간", "정", "재", "극"]
+const UNITS := ["", "만", "억", "조", "경", "해", "자", "양", "구", "간", "정", "재", "극", "항하사", "아승기", "나유타", "불가사의", "무량대수"]
 
 
 static func fmt(x: float) -> String:
