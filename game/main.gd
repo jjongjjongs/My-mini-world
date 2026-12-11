@@ -30,6 +30,8 @@ var level_label: Label
 var stage_label: Label
 var progress: HBoxContainer
 var boss_row: HBoxContainer
+var stage_plate: PanelContainer
+var land_banner: Label
 var boss_bar: ProgressBar
 var boss_time: Label
 var boss_button: Button
@@ -153,14 +155,23 @@ func build_battle(col: VBoxContainer) -> void:
 	update_backdrop()
 	build_hud(box)
 	build_stage_plate(box)
-	auto_boss_button = Ui.button("", Ui.GREEN, Vector2(116, 72), 21)
-	auto_boss_button.position = Vector2(size.x - 128, 134)
+	auto_boss_button = Ui.button("", Ui.GREEN, Vector2(108, 36), 15)
+	auto_boss_button.position = Vector2(size.x - 118, 132)
 	auto_boss_button.pressed.connect(func():
 		state.auto_boss = not state.auto_boss
 		if state.auto_boss and state.farming:
 			battle.challenge_boss()
 		refresh_stage())
 	box.add_child(auto_boss_button)
+	# The land or boss name as the fight changes, drawn here in the UI font
+	# rather than in the fight's tiny pixels.
+	battle.banner.visible = false
+	land_banner = Ui.text("", 26, Color.WHITE)
+	land_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	land_banner.position = Vector2(0, 226)
+	land_banner.size = Vector2(size.x, 40)
+	land_banner.modulate.a = 0.0
+	box.add_child(land_banner)
 
 
 ## Who you are, how strong, and the purse.
@@ -206,50 +217,56 @@ func build_hud(box: Control) -> void:
 	purse.add_child(Ui.capsule(Ui.picture(Ui.pic("Alchemy"), 28), soul_label, 176))
 
 
-## The land and stage, kills so far, and the boss's clock.
+## The land and stage, kills so far, and the boss's clock: a small plate
+## in the corner so the fight stays in view.
 func build_stage_plate(box: Control) -> void:
-	var p := Ui.plate(0.6)
-	p.position = Vector2(12, 132)
-	p.custom_minimum_size = Vector2(388, 76)
-	p.size = p.custom_minimum_size
-	box.add_child(p)
+	stage_plate = PanelContainer.new()
+	var sb := Ui.flat(Color(Ui.NAVY_DEEP, 0.55), 14, 0, 1, Color(1, 1, 1, 0.1))
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 7
+	stage_plate.add_theme_stylebox_override("panel", sb)
+	stage_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_plate.position = Vector2(10, 130)
+	box.add_child(stage_plate)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(row)
+	stage_plate.add_child(row)
 	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", 3)
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left)
-	stage_label = Ui.text("", 24)
+	stage_label = Ui.text("", 18)
+	stage_label.add_theme_constant_override("outline_size", 4)
 	left.add_child(stage_label)
 	progress = HBoxContainer.new()
-	progress.add_theme_constant_override("separation", 5)
+	progress.add_theme_constant_override("separation", 3)
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in GameState.KILLS_PER_STAGE:
 		var pip := Panel.new()
-		pip.custom_minimum_size = Vector2(19, 16)
+		pip.custom_minimum_size = Vector2(13, 8)
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		progress.add_child(pip)
 	left.add_child(progress)
 	boss_row = HBoxContainer.new()
-	boss_row.add_theme_constant_override("separation", 10)
+	boss_row.add_theme_constant_override("separation", 6)
 	boss_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(boss_row)
 	boss_bar = ProgressBar.new()
 	boss_bar.show_percentage = false
-	boss_bar.custom_minimum_size = Vector2(0, 18)
-	boss_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boss_bar.custom_minimum_size = Vector2(110, 10)
 	boss_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	boss_bar.add_theme_stylebox_override("background", Ui.flat(Ui.INK, 9))
-	boss_bar.add_theme_stylebox_override("fill", Ui.flat(Ui.RED, 9))
+	boss_bar.add_theme_stylebox_override("background", Ui.flat(Ui.INK, 5))
+	boss_bar.add_theme_stylebox_override("fill", Ui.flat(Ui.RED, 5))
 	boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_row.add_child(boss_bar)
-	boss_time = Ui.text("", 24, Ui.GOLD, true, true)
+	boss_time = Ui.text("", 16, Ui.GOLD, true, true)
+	boss_time.add_theme_constant_override("outline_size", 4)
 	boss_row.add_child(boss_time)
-	boss_button = Ui.button("보스 도전", Ui.RED, Vector2(120, 56), 22)
+	boss_button = Ui.button("보스 도전", Ui.RED, Vector2(86, 36), 16)
 	boss_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	boss_button.pressed.connect(func():
 		battle.challenge_boss()
@@ -789,6 +806,16 @@ func open_chest(n: int) -> void:
 
 
 ## One weapon in the collection grid; unknown ones are dark shapes.
+## Pins `c` to the middle of its parent's width, `top` to `bottom` down.
+func centre_x(c: Control, w: float, top: float, bottom: float) -> void:
+	c.anchor_left = 0.5
+	c.anchor_right = 0.5
+	c.offset_left = -w / 2.0
+	c.offset_right = w / 2.0
+	c.offset_top = top
+	c.offset_bottom = bottom
+
+
 func weapon_tile(id: int) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(92, 112)
@@ -801,8 +828,8 @@ func weapon_tile(id: int) -> Button:
 		sb.border_color = fill.darkened(0.45)
 	for s_ in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(s_, sb)
-	var pic := Ui.picture(weapon_pic(id), 70)
-	pic.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE, 6)
+	var pic := Ui.picture(weapon_pic(id), 64)
+	centre_x(pic, 64, 8, 72)
 	if not owned:
 		pic.modulate = Color(0, 0, 0, 0.85)
 	b.add_child(pic)
@@ -822,10 +849,13 @@ func weapon_tile(id: int) -> Button:
 			show_tab("weapons"))
 	else:
 		var q := Ui.text("?", 34, Color.WHITE)
-		q.position = Vector2(37, 26)
+		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		centre_x(q, 92, 8, 72)
 		b.add_child(q)
 		var g := Ui.text(GameState.GRADES[GameState.weapon_grade(id)][0], 16, grade_color(id).lightened(0.2))
-		g.position = Vector2(30, 84)
+		g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		centre_x(g, 92, 82, 104)
 		b.add_child(g)
 		b.pressed.connect(func(): toast("아직 없는 %s 무기예요" % GameState.GRADES[GameState.weapon_grade(id)][0]))
 	return b
@@ -1054,6 +1084,8 @@ func _process(delta: float) -> void:
 		if tab in ["hero", "allies"]:
 			refresh_rows()
 	refresh_skills()
+	land_banner.text = battle.banner.text
+	land_banner.modulate.a = battle.banner.modulate.a
 	save_t += delta
 	if save_t >= SAVE_EVERY:
 		save_game()
@@ -1086,9 +1118,10 @@ func refresh_stage() -> void:
 		boss_time.text = "%d초" % ceili(battle.boss_left)
 	for k in progress.get_child_count():
 		var pip := progress.get_child(k) as Panel
-		pip.add_theme_stylebox_override("panel", Ui.flat(Ui.GOLD if k < state.kills else Ui.INK, 6))
+		pip.add_theme_stylebox_override("panel", Ui.flat(Ui.GOLD if k < state.kills else Color(Ui.INK, 0.8), 4))
 	boss_button.visible = state.farming
-	auto_boss_button.text = "자동 보스\n%s" % ("ON" if state.auto_boss else "OFF")
+	stage_plate.reset_size()
+	auto_boss_button.text = "자동 보스 %s" % ("ON" if state.auto_boss else "OFF")
 	Ui.style_button(auto_boss_button, Ui.GREEN if state.auto_boss else Ui.GREY)
 
 
