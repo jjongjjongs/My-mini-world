@@ -76,6 +76,12 @@ func run() -> void:
 	c.redeem("PIXELKING")
 	check(not c.unlimited and c.gold == 0.0, "the same coupon turns it off")
 
+	# Updates: only Pixel Hero's releases count in the shared repository.
+	var rel := [{"tag_name": "miniworld-v9.0.0"}, {"tag_name": "pixelhero-v0.1.0"},
+		{"tag_name": "pixelhero-v0.3.0", "draft": true}, {"tag_name": "pixelhero-v0.2.0"}]
+	check(Updater.newest(rel).get("tag_name") == "pixelhero-v0.2.0", "updates skip Mini World and drafts")
+	check(Updater.newest([{"tag_name": "miniworld-v1.0.0"}]).is_empty(), "no Pixel Hero release, no update")
+
 	# Save round trip.
 	s.stage = 12
 	s.best_stage = 14

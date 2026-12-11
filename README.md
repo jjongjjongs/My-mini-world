@@ -46,8 +46,10 @@
 - 테스트: `godot --headless --fixed-fps 60 --script tests/smoke.gd`
 - 스크린샷: `godot --path . --resolution 540x960 --script res://ci/screenshots.gd -- docs/images`
 - 아이콘: `godot --headless --path . --script res://ci/make_icon.gd`
-- GitHub Actions가 푸시마다 테스트하고 APK와 웹 빌드를 만듭니다. 수동 실행(workflow_dispatch)은
-  `release-version.txt`의 버전으로 릴리스를 올립니다(저장소 비밀 `ANDROID_SIGNING` 필요).
+- 코드는 [My-mini-world](https://github.com/jjongjjongs/My-mini-world) 저장소의 `pixel-hero` 브랜치에 있습니다.
+  GitHub Actions가 푸시마다 테스트하고 APK와 웹 빌드를 만듭니다. 수동 실행(workflow_dispatch)이나
+  커밋 메시지가 `Release `로 시작하는 푸시는 `release-version.txt`의 버전으로 릴리스 `pixelhero-v<버전>`을
+  올립니다(저장소 비밀 `ANDROID_SIGNING` 필요). 미니월드 앱 업데이트와 섞이지 않도록 "Latest"로 표시하지 않습니다.
 
 ## 글꼴
 

@@ -2,7 +2,8 @@ class_name Updater
 extends Node
 ## In-app updates for the Android build. On start it deletes any APK an
 ## earlier update left behind (by then that version is installed), then asks
-## GitHub for the latest release. If it is newer, `available` fires; after
+## GitHub for the newest Pixel Hero release (the repository also holds Mini
+## World's releases, so it looks for pixelhero-v tags). If it is newer, `available` fires; after
 ## the player agrees, `download()` fetches the APK into the app's own storage
 ## and hands it to Android's installer.
 
@@ -11,7 +12,7 @@ signal progress(fraction: float)
 signal failed(message: String)
 signal installing
 
-const RELEASES := "https://api.github.com/repos/jjongjjongs/pixel-hero-idle/releases/latest"
+const RELEASES := "https://api.github.com/repos/jjongjjongs/My-mini-world/releases?per_page=30"
 const DIR := "user://update"
 const TAG_PREFIX := "pixelhero-v"
 
@@ -78,12 +79,13 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 	check_http.queue_free()
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		return  # Offline or rate-limited: try again next launch.
-	var data: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if not data is Dictionary:
+	var list: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not list is Array:
+		return
+	var data := newest(list)
+	if data.is_empty():
 		return
 	var tag := str(data.get("tag_name", ""))
-	if not tag.begins_with(TAG_PREFIX):
-		return
 	var version := tag.trim_prefix(TAG_PREFIX)
 	if not newer(version, current_version()):
 		return
@@ -95,6 +97,20 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 			apk_size = int(asset.get("size", 0))
 			available.emit(latest, apk_size / 1048576.0)
 			return
+
+
+## The newest published Pixel Hero release in `list`, or {} if there is none.
+static func newest(list: Array) -> Dictionary:
+	var best := {}
+	for r in list:
+		if not r is Dictionary or r.get("draft", false) or r.get("prerelease", false):
+			continue
+		var tag := str(r.get("tag_name", ""))
+		if not tag.begins_with(TAG_PREFIX):
+			continue
+		if best.is_empty() or newer(tag.trim_prefix(TAG_PREFIX), str(best.tag_name).trim_prefix(TAG_PREFIX)):
+			best = r
+	return best
 
 
 func make_http() -> HTTPRequest:
