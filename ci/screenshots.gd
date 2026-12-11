@@ -76,6 +76,10 @@ func run() -> void:
 	main.scroll.scroll_vertical = 330
 	await wait(5)
 	await shot("weapons_grid")
+	main.weapon_popup(31)
+	await wait(5)
+	await shot("weapon_popup")
+	main.close_popup()
 	w.books = 23
 	w.skill_levels = {"whirl": 3, "bolt": 4, "ice": 2}
 	main.show_tab("skills")

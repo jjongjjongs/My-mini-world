@@ -4,6 +4,25 @@ extends SceneTree
 var failures := 0
 
 
+func mouse(at: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = root.get_final_transform() * at
+	e.global_position = e.position
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func move(at: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = root.get_final_transform() * at
+	e.global_position = e.position
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(e)
+	await frames(1)
+
+
 func check(ok: bool, what: String) -> void:
 	if ok:
 		print("ok   ", what)
@@ -261,6 +280,48 @@ func run() -> void:
 	await frames(1)
 	var tiles: Array = main.content.find_children("*", "GridContainer", true, false)
 	check(tiles.size() == 1 and tiles[0].get_child_count() == 50, "the weapons tab shows all fifty")
+	# Dragging the list from on top of a weapon scrolls it and picks nothing.
+	Input.use_accumulated_input = false
+	var tile: Button = tiles[0].get_child(0)
+	main.scroll.scroll_vertical = 0
+	await frames(1)
+	var at: Vector2 = main.scroll.get_global_rect().get_center()
+	await mouse(at, true)
+	for k in 10:
+		await move(at - Vector2(0, 20 * (k + 1)))
+	await mouse(at - Vector2(0, 200), false)
+	check(main.scroll.scroll_vertical > 100 and main.popup == null, "dragging on the buttons scrolls the list")
+	main.fling = 0.0
+	st.gold = 1.0e80
+	main.show_tab("hero")
+	await frames(2)
+	var buy: Button = main.rows[0].buy
+	var lv0 := st.level("atk")
+	at = buy.get_global_rect().get_center()
+	await mouse(at, true)
+	for k in 6:
+		await move(at - Vector2(0, 15 * (k + 1)))
+	await mouse(at - Vector2(0, 90), false)
+	check(st.level("atk") == lv0, "a drag that starts on 강화 buys nothing")
+	main.fling = 0.0
+	main.scroll.scroll_vertical = 0
+	await frames(2)
+	at = buy.get_global_rect().get_center()
+	await mouse(at, true)
+	await mouse(at, false)
+	check(st.level("atk") > lv0, "a tap on 강화 still buys")
+	main.fling = 0.0
+	st.weapons[45] = [1, 0]
+	main.show_tab("weapons")
+	await frames(2)
+	tile = main.content.find_children("*", "GridContainer", true, false)[0].get_child(45)
+	main.scroll.ensure_control_visible(tile)
+	await frames(2)
+	at = tile.get_global_rect().get_center()
+	await mouse(at, true)
+	await mouse(at, false)
+	check(main.popup != null and main.popup.get_meta("weapon", -1) == 45, "a tap on a weapon opens its card where it is")
+	main.close_popup()
 	st.gems = GameState.CHEST_ONE
 	main.open_chest(1)
 	await frames(1)

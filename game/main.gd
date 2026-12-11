@@ -45,6 +45,14 @@ var auto_skill_button: Button
 var tab_buttons := {}
 var content: VBoxContainer
 var scroll: ScrollContainer
+# Dragging the list with a finger, from anywhere on it (buttons too).
+var drag_from := Vector2.ZERO
+var drag_scroll := 0.0
+var drag_press := false
+var dragging := false
+var drag_target: Control = null
+var fling := 0.0
+const DRAG_START := 14.0
 var tab := "hero"
 var amount := 1
 var rows: Array = []
@@ -385,6 +393,8 @@ func build_content(col: VBoxContainer) -> void:
 	col.add_child(p)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.get_v_scroll_bar().custom_minimum_size.x = 6
+	scroll.scroll_deadzone = 100000  # our own dragging below does it
 	p.add_child(scroll)
 	content = VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -674,9 +684,9 @@ func build_weapons() -> void:
 
 
 ## The chosen weapon, large, with what it gives and its buttons.
-func weapon_card(id: int) -> void:
+func weapon_card(id: int, parent: Control = null) -> void:
 	var p := Ui.card()
-	content.add_child(p)
+	(parent if parent != null else content).add_child(p)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	p.add_child(row)
@@ -733,7 +743,7 @@ func weapon_card(id: int) -> void:
 		if state.equip_weapon(id):
 			sfx.play("buy")
 			save_game()
-			show_tab("weapons"))
+			weapon_changed(id))
 	right.add_child(equip)
 	var max_ := state.weapon_level(id) >= GameState.WEAPON_MAX
 	var up := Ui.button("최고 강화" if max_ else "강화\n같은 무기 %d개" % GameState.COPIES_TO_ENHANCE, Ui.GREEN, Vector2(120, 76), 20)
@@ -743,8 +753,44 @@ func weapon_card(id: int) -> void:
 			sfx.play("boss")
 			toast("%s +%d!" % [GameState.weapon_name(id), state.weapon_level(id)])
 			save_game()
-			show_tab("weapons"))
+			weapon_changed(id))
 	right.add_child(up)
+
+
+## After equipping or enhancing: redraw the tab where it was scrolled to,
+## and the weapon's pop-up if it was open.
+func weapon_changed(id: int) -> void:
+	show_tab("weapons")
+	if popup != null and popup.has_meta("weapon"):
+		weapon_popup(id)
+
+
+## A weapon's card over the grid, so one far down the list can be looked at,
+## equipped or enhanced right where it is.
+func weapon_popup(id: int) -> void:
+	close_popup()
+	popup = ColorRect.new()
+	(popup as ColorRect).color = Color(0, 0, 0, 0.6)
+	popup.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup.z_index = 50
+	popup.set_meta("weapon", id)
+	popup.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			close_popup())
+	add_child(popup)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_PASS
+	popup.add_child(center)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(516, 0)
+	col.add_theme_constant_override("separation", 12)
+	center.add_child(col)
+	weapon_card(id, col)
+	var close := Ui.button("닫기", Ui.GREY, Vector2(170, 64))
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(close_popup)
+	col.add_child(close)
 
 
 ## The forge chest: one or ten weapons for diamonds.
@@ -846,7 +892,8 @@ func weapon_tile(id: int) -> Button:
 			b.add_child(e)
 		b.pressed.connect(func():
 			picked = id
-			show_tab("weapons"))
+			show_tab("weapons")
+			weapon_popup(id))
 	else:
 		var q := Ui.text("?", 34, Color.WHITE)
 		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1067,10 +1114,58 @@ func ask_coupon() -> void:
 	field.grab_focus.call_deferred()
 
 
+# ------------------------------------------------------------- dragging ---
+
+## Drags the list from wherever the finger lands. A press that turns into a
+## drag lets go of the button under it, so scrolling never buys anything.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			drag_press = popup == null and scroll.get_global_rect().has_point(event.position)
+			dragging = false
+			fling = 0.0
+			drag_from = event.position
+			drag_scroll = scroll.scroll_vertical
+			drag_target = get_viewport().gui_get_hovered_control()
+		elif drag_press:
+			drag_press = false
+			if dragging:
+				dragging = false
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and drag_press:
+		var dy: float = event.position.y - drag_from.y
+		if not dragging and absf(dy) > DRAG_START:
+			dragging = true
+			drag_from.y += signf(dy) * DRAG_START
+			dy = event.position.y - drag_from.y
+			let_go(drag_target)
+		if dragging:
+			var before := scroll.scroll_vertical
+			scroll.scroll_vertical = roundi(drag_scroll - dy)
+			fling = lerpf(fling, float(scroll.scroll_vertical - before) / maxf(get_process_delta_time(), 0.001), 0.5)
+			get_viewport().set_input_as_handled()
+
+
+## Cancels a half-made press on `c` (or the button it sits in).
+func let_go(c: Control) -> void:
+	while c != null and not c is BaseButton:
+		c = c.get_parent() as Control
+	if c != null:
+		var b := c as BaseButton
+		if not b.disabled:
+			b.disabled = true
+			b.disabled = false
+
+
 # ------------------------------------------------------------- per frame ---
 
 func _process(delta: float) -> void:
 	state.top_up()
+	if not dragging and absf(fling) > 20.0:
+		scroll.scroll_vertical += roundi(fling * delta)
+		fling *= exp(-4.0 * delta)
+	elif not dragging:
+		fling = 0.0
 	gold_label.text = "무한" if state.unlimited else Num.fmt(state.gold)
 	gem_label.text = "무한" if state.unlimited else Num.fmt(state.gems)
 	soul_label.text = Num.fmt(state.souls)
@@ -1201,6 +1296,7 @@ func ask(message: String, ok_text: String, on_ok: Callable, cancel := true) -> v
 	popup = ColorRect.new()
 	(popup as ColorRect).color = Color(0, 0, 0, 0.6)
 	popup.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup.z_index = 50
 	add_child(popup)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)

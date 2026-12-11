@@ -14,10 +14,10 @@ const VIEW := Vector2i(135, 100)
 ## Drawn pixels per layout pixel.
 const ZOOM := 2
 const FEET := 92.0
-const HERO_X := 74.0
+const HERO_X := 60.0
 const RUN := 60.0
 ## Where the allies stand, behind the hero.
-const SLOTS := [Vector2(61, 89), Vector2(48, 95), Vector2(35, 88), Vector2(22, 95), Vector2(9, 89)]
+const SLOTS := [Vector2(48, 89), Vector2(37, 95), Vector2(26, 88), Vector2(16, 95), Vector2(6, 89)]
 ## Motions that play once and should not be cut short by walking.
 const ONCE := ["attack", "skill", "special", "hurt"]
 
