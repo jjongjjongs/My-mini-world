@@ -68,13 +68,61 @@ func run() -> void:
 	var c := GameState.new()
 	check(c.redeem("nope") == "없는 쿠폰이에요" and not c.unlimited, "a wrong coupon does nothing")
 	c.redeem(" pixelking ")
-	check(c.unlimited and c.gold == GameState.LOTS and c.gems == GameState.LOTS_GEMS, "the coupon fills gold and diamonds")
+	check(c.unlimited and c.gold == GameState.LOTS and c.gems == GameState.LOTS_GEMS and c.books == GameState.LOTS_GEMS, "the coupon fills gold, diamonds and books")
+	check(c.open_chest(10, RandomNumberGenerator.new()).size() == 10 and c.gems == GameState.LOTS_GEMS, "the chest is free with it")
 	check(c.buy_upgrade("atk", -1) and c.level("atk") > 100 and c.gold == GameState.LOTS, "and they never run out")
 	var cc := GameState.new()
 	cc.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
 	check(cc.unlimited and cc.gems == GameState.LOTS_GEMS, "the coupon is saved")
 	c.redeem("PIXELKING")
 	check(not c.unlimited and c.gold == 0.0, "the same coupon turns it off")
+
+	# Weapons.
+	var w := GameState.new()
+	var wr := RandomNumberGenerator.new()
+	wr.seed = 7
+	check(w.owns(0) and w.weapon == 0 and w.weapon_bonus() > 1.0, "you start with an old sword")
+	check(w.open_chest(1, wr).is_empty(), "the chest needs diamonds")
+	w.gems = GameState.CHEST_TEN
+	var got := w.open_chest(10, wr)
+	check(got.size() == 10 and w.gems == 0, "ten weapons for 2,700 diamonds")
+	var total := 0
+	for id in w.weapons:
+		total += int(w.weapons[id][0])
+	check(total == 11, "every weapon found is kept (copies add up)")
+	var before := w.weapon_bonus()
+	var best: int = got.max()
+	check(w.equip_weapon(best) and w.weapon_bonus() >= before, "equipping a better weapon")
+	check(not w.equip_weapon(49) or w.owns(49), "only weapons you own")
+	w.weapons[3] = [1 + GameState.COPIES_TO_ENHANCE, 0]
+	check(w.enhance_weapon(3) and w.weapon_level(3) == 1 and w.spares(3) == 0 and not w.can_enhance(3), "three copies enhance a weapon")
+	check(GameState.weapon_power(45, 0, true) > GameState.weapon_power(5, 0, true), "better grades give more")
+	var wc := GameState.new()
+	wc.from_dict(JSON.parse_string(JSON.stringify(w.to_dict())))
+	check(wc.weapon == w.weapon and wc.weapon_level(3) == 1 and wc.weapons.size() == w.weapons.size(), "weapons are saved")
+
+	# Skills: slots, learning and books.
+	var sk := GameState.new()
+	sk.learn()
+	check(sk.equipped == ["whirl"] and sk.slots() == 4, "the first skill goes into a slot")
+	sk.best_stage = 60
+	sk.learn()
+	check(sk.slots() == 5 and sk.equipped.size() == 5, "new skills fill free slots, a fifth slot at 50")
+	check(not sk.equip_skill("breath"), "no room for a sixth")
+	sk.unequip_skill("rage")
+	check(sk.equip_skill("breath") and "breath" in sk.equipped, "swap a skill")
+	check(not sk.level_skill("whirl"), "levels need skill books")
+	sk.books = 3
+	var hit1 := sk.skill_power("whirl")
+	check(sk.level_skill("whirl") and sk.skill_level("whirl") == 2 and sk.books == 2 and sk.skill_power("whirl") > hit1, "a book levels a skill")
+	sk.best_stage = 70
+	sk.stage = 70
+	sk.rebirth()
+	check(sk.skill_open("breath") and sk.slots() == 5, "skills stay learned after a rebirth")
+	var kc := GameState.new()
+	kc.from_dict(JSON.parse_string(JSON.stringify(sk.to_dict())))
+	check(kc.skill_level("whirl") == 2 and kc.equipped == sk.equipped and kc.top_stage == 70, "skills are saved")
+	check(GameState.boss_gems(10) > 0 and GameState.boss_books(40) == 3, "bosses leave diamonds and books")
 
 	# Updates: only Pixel Hero's releases count in the shared repository.
 	var rel := [{"tag_name": "miniworld-v9.0.0"}, {"tag_name": "pixelhero-v0.1.0"},
@@ -127,12 +175,11 @@ func run() -> void:
 		if st.stage >= 3:
 			break
 	check(st.stage >= 3 and st.best_stage >= 3 and st.total_kills > kills_before + 10, "beating the boss moves to the next stage")
-	# Tapping.
+	# No tap attack any more.
 	st.upgrades["atk"] = 0
+	check(not GameState.UPGRADES.has("tap") and not b.has_method("tap"), "no tap attack")
 	b.free_enemy()
 	await frames(80)
-	var hp: float = b.enemy_hp
-	check(b.enemy != null and b.tap() and b.enemy_hp < hp, "tapping hits the monster")
 	# Allies shoot.
 	st.allies[0] = 10
 	var shot := false
@@ -144,7 +191,8 @@ func run() -> void:
 	check(shot, "the archer shoots arrows")
 	# Skills.
 	st.best_stage = 1
-	check(not b.use_skill("whirl") and not b.skill_open("rage"), "skills open with stages")
+	st.top_stage = 1
+	check(not b.skill_open("rage") and b.skill_open("whirl"), "skills open with stages")
 	st.best_stage = 40
 	b.free_enemy()
 	await frames(60)
@@ -209,6 +257,18 @@ func run() -> void:
 	main.show_tab("info")
 	await frames(1)
 	check(main.content.get_child_count() > 0, "the info tab shows records")
+	main.show_tab("weapons")
+	await frames(1)
+	var tiles: Array = main.content.find_children("*", "GridContainer", true, false)
+	check(tiles.size() == 1 and tiles[0].get_child_count() == 50, "the weapons tab shows all fifty")
+	st.gems = GameState.CHEST_ONE
+	main.open_chest(1)
+	await frames(1)
+	check(st.gems == 0 and main.popup != null, "the forge chest from the menu")
+	main.close_popup()
+	main.show_tab("skills")
+	await frames(1)
+	check(main.content.get_child_count() == 2 + GameState.SKILLS.size(), "the skills tab lists every skill")
 	main.ask_coupon()
 	var field: LineEdit = main.popup.find_children("*", "LineEdit", true, false)[0]
 	field.text = "PIXELKING"

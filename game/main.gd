@@ -1,16 +1,18 @@
 extends Control
 ## The whole screen in portrait: the fight over its painted background with
-## the purse and stage laid on top, then the skills, and tabs to grow the hero
-## (강화), recruit allies (동료), start over stronger (환생) and see records (정보).
+## the purse and stage laid on top, then the skill slots, and tabs to grow
+## the hero (강화), recruit allies (동료), collect weapons (무기), learn skills
+## (스킬) and start over stronger (환생). The portrait opens records (정보).
 
 const SAVE_EVERY := 15.0
 ## Screen pixels per layout pixel of the fight.
 const VIEW_SCALE := 4
 const AMOUNTS := [1, 10, 100, -1]
-const TABS := [["hero", "강화", "Upgrade"], ["allies", "동료", ""], ["rebirth", "환생", "Alchemy"], ["info", "정보", "Scroll"]]
-## Icons for the hero's upgrades and the skills (art/icons).
-const UPGRADE_ICONS := {"atk": "Guard", "tap": "Punch", "spd": "Upgrade", "crit": "LuckUpgrade", "critd": "Fireball", "gold": "Money"}
-const SKILL_ICONS := {"whirl": "Cut", "rage": "AttackUpgrade", "rain": "OrbLight", "focus": "Vision"}
+const TABS := [["hero", "강화", "Upgrade"], ["allies", "동료", ""], ["weapons", "무기", "Guard"],
+	["skills", "스킬", "BookLight"], ["rebirth", "환생", "Alchemy"]]
+## Icons for the hero's upgrades (art/icons).
+const UPGRADE_ICONS := {"atk": "MagicWeapon", "spd": "Upgrade", "crit": "LuckUpgrade", "critd": "Fireball", "gold": "Money"}
+const SLOTS := 6
 
 var state: GameState
 var sfx: Sfx
@@ -32,7 +34,11 @@ var boss_bar: ProgressBar
 var boss_time: Label
 var boss_button: Button
 var auto_boss_button: Button
-var skill_buttons := {}
+## The six skill slots under the fight.
+var slot_buttons: Array = []
+## The weapon shown large in 무기.
+var picked := -1
+var rng := RandomNumberGenerator.new()
 var auto_skill_button: Button
 var tab_buttons := {}
 var content: VBoxContainer
@@ -130,7 +136,10 @@ func build_battle(col: VBoxContainer) -> void:
 	viewport.add_child(battle)
 	battle.setup(state, sfx)
 	battle.stage_changed.connect(func():
-		toast("스테이지 %d!" % state.stage)
+		var cleared := state.stage - 1
+		toast("스테이지 %d!  다이아 +%d · 스킬북 +%d" % [state.stage, GameState.boss_gems(cleared), GameState.boss_books(cleared)])
+		if tab in ["weapons", "skills"]:
+			show_tab(tab)
 		save_game())
 	battle.boss_failed.connect(func(): refresh_stage())
 	view = TextureRect.new()
@@ -139,7 +148,6 @@ func build_battle(col: VBoxContainer) -> void:
 	view.stretch_mode = TextureRect.STRETCH_SCALE
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	view.gui_input.connect(on_view_input)
 	box.add_child(view)
 	box.add_child(fade_rect(Color(Ui.NAVY, 0.0), Ui.NAVY, Rect2(0, size.y - 36, size.x, 36)))
 	update_backdrop()
@@ -160,6 +168,14 @@ func build_hud(box: Control) -> void:
 	var face := Ui.tile(Sprites.portrait("dot"), 84, Ui.BLUE.darkened(0.25))
 	face.position = Vector2(12, 10)
 	box.add_child(face)
+	# The portrait opens the records (정보).
+	var open_info := Button.new()
+	open_info.flat = true
+	open_info.focus_mode = Control.FOCUS_NONE
+	open_info.position = face.position
+	open_info.size = Vector2(84, 96)
+	open_info.pressed.connect(func(): show_tab("info"))
+	box.add_child(open_info)
 	var lv := Ui.badge("Lv.1", Ui.GOLD.darkened(0.15), 18)
 	lv.position = Vector2(22, 82)
 	lv.custom_minimum_size.x = 64
@@ -260,31 +276,26 @@ func build_skills(col: VBoxContainer) -> void:
 	var sb := Ui.flat(Ui.NAVY, 0)
 	sb.content_margin_top = 4
 	sb.content_margin_bottom = 10
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
 	p.add_theme_stylebox_override("panel", sb)
 	col.add_child(p)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	p.add_child(row)
-	for id in GameState.SKILLS:
+	for k in SLOTS:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(84, 84)
+		b.custom_minimum_size = Vector2(66, 66)
 		b.focus_mode = Control.FOCUS_NONE
-		b.icon = Ui.pic(SKILL_ICONS[id])
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var sid: String = id
-		b.pressed.connect(func():
-			if battle.use_skill(sid):
-				refresh_skills()
-			elif not battle.skill_open(sid):
-				toast("스테이지 %d에서 배워요" % int(GameState.SKILLS[sid][4]))
-			elif battle.enemy == null:
-				toast("몬스터가 오면 쓸 수 있어요"))
-		# Children: 0 the cool-down number, 1 the dark sweep, 2 the lock text.
-		var cd := Ui.text("", 34, Color.WHITE, true, true)
+		var slot: int = k
+		b.pressed.connect(func(): press_slot(slot))
+		# Children: 0 the cool-down number, 1 the dark sweep, 2 the small text below.
+		var cd := Ui.text("", 28, Color.WHITE, true, true)
 		cd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cd.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -295,28 +306,43 @@ func build_skills(col: VBoxContainer) -> void:
 		sweep.fill_mode = TextureProgressBar.FILL_COUNTER_CLOCKWISE
 		sweep.nine_patch_stretch = true
 		sweep.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		sweep.offset_left = 8
-		sweep.offset_top = 8
-		sweep.offset_right = -8
-		sweep.offset_bottom = -8
+		sweep.offset_left = 6
+		sweep.offset_top = 6
+		sweep.offset_right = -6
+		sweep.offset_bottom = -6
 		sweep.max_value = 1.0
 		sweep.step = 0.0
 		sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(sweep)
-		var lock := Ui.text("St.%d" % int(GameState.SKILLS[id][4]), 20, Ui.SOFT)
-		lock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lock.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		lock.offset_top = -30
-		lock.offset_bottom = -4
-		b.add_child(lock)
+		var under := Ui.text("", 16, Ui.SOFT)
+		under.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		under.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		under.offset_top = -12
+		under.offset_bottom = 10
+		under.z_index = 1
+		b.add_child(under)
 		row.add_child(b)
-		skill_buttons[id] = b
-	auto_skill_button = Ui.button("", Ui.GREEN, Vector2(96, 76), 22)
+		slot_buttons.append(b)
+	auto_skill_button = Ui.button("", Ui.GREEN, Vector2(84, 66), 20)
 	auto_skill_button.pressed.connect(func():
 		state.auto_skills = not state.auto_skills
 		refresh_skills())
 	row.add_child(auto_skill_button)
+
+
+## A tap on a skill slot: use its skill, or open 스킬 for an empty one.
+func press_slot(k: int) -> void:
+	if k >= state.slots():
+		toast("스테이지 %d에서 열려요" % GameState.SLOT_STAGES[k])
+	elif k >= state.equipped.size():
+		show_tab("skills")
+	else:
+		var id: String = state.equipped[k]
+		if battle.use_skill(id):
+			refresh_skills()
+		elif battle.enemy == null:
+			toast("몬스터가 오면 쓸 수 있어요")
 
 
 var round_styles := {}
@@ -381,7 +407,10 @@ func build_tabs(col: VBoxContainer) -> void:
 # ----------------------------------------------------------------- tabs ---
 
 func show_tab(id: String) -> void:
+	# Staying on the same tab keeps the scroll where it was.
+	var keep := scroll.scroll_vertical if id == tab else 0
 	tab = id
+	scroll.set_deferred("scroll_vertical", keep)
 	for k in tab_buttons:
 		var b: Button = tab_buttons[k]
 		if k == id:
@@ -405,6 +434,10 @@ func show_tab(id: String) -> void:
 			amount_row()
 			for i in GameState.ALLIES.size():
 				add_row(i)
+		"weapons":
+			build_weapons()
+		"skills":
+			build_skills_tab()
 		"rebirth":
 			build_rebirth()
 		"info":
@@ -561,9 +594,6 @@ func upgrade_text(id: String, short := false) -> String:
 		"atk":
 			words = "피해 "
 			v = Num.fmt(state.hero_hit())
-		"tap":
-			words = "탭 피해 "
-			v = Num.fmt(state.tap_hit())
 		"spd":
 			words = "초당 "
 			v = "%.2f번" % state.swings_per_sec()
@@ -585,6 +615,324 @@ func ally_text(i: int, short := false) -> String:
 		return v if short else "모든 피해 " + v
 	var d := Num.fmt(state.ally_dps(i))
 	return d if short else "초당 피해 " + d
+
+
+## A title with an icon on the left and a counter pill on the right.
+func tab_header(title: String, icon: Texture2D, count_icon: Texture2D, count: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	content.add_child(row)
+	row.add_child(Ui.picture(icon, 44))
+	var t := Ui.text(title, 32)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(t)
+	var v := Ui.text(count, 22, Color.WHITE, true, true)
+	var c := Ui.capsule(Ui.picture(count_icon, 30), v, 170)
+	c.add_theme_stylebox_override("panel", Ui.flat(Ui.NAVY_DEEP, 22, 0, 2, Ui.CARD_EDGE))
+	row.add_child(c)
+
+
+## The tile colour of a weapon grade.
+static func grade_color(id: int) -> Color:
+	return GameState.GRADES[GameState.weapon_grade(id)][2]
+
+
+static func weapon_pic(id: int) -> Texture2D:
+	return load(GameState.weapon_icon(id))
+
+
+func build_weapons() -> void:
+	if picked < 0 or not state.owns(picked):
+		picked = state.weapon
+	tab_header("무기", Ui.pic("Guard"), Ui.pic("BookLight"), "도감 %d/50" % state.weapons.size())
+	weapon_card(picked)
+	chest_banner()
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	content.add_child(grid)
+	for id in 50:
+		grid.add_child(weapon_tile(id))
+
+
+## The chosen weapon, large, with what it gives and its buttons.
+func weapon_card(id: int) -> void:
+	var p := Ui.card()
+	content.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	p.add_child(row)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(128, 128)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(holder)
+	holder.add_child(Ui.tile(weapon_pic(id), 128, grade_color(id).darkened(0.25)))
+	var plus := Ui.badge("+%d" % state.weapon_level(id), Ui.NAVY_DEEP, 20)
+	plus.position = Vector2(70, 92)
+	holder.add_child(plus)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 4)
+	row.add_child(mid)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	mid.add_child(head)
+	var g: Array = GameState.GRADES[GameState.weapon_grade(id)]
+	head.add_child(Ui.badge(g[0], g[2], 18))
+	head.add_child(Ui.text(GameState.weapon_name(id), 26))
+	var stars := HBoxContainer.new()
+	stars.add_theme_constant_override("separation", 2)
+	mid.add_child(stars)
+	for k in GameState.WEAPON_MAX:
+		stars.add_child(Ui.text("★", 22, Ui.GOLD if k < state.weapon_level(id) else Ui.GREY))
+	for line in [["장착 효과", true], ["보유 효과", false]]:
+		var l := HBoxContainer.new()
+		l.add_theme_constant_override("separation", 8)
+		mid.add_child(l)
+		l.add_child(Ui.badge(line[0], Ui.NAVY_DEEP, 16))
+		l.add_child(Ui.text("공격력 +%s%%" % Num.fmt(GameState.weapon_power(id, state.weapon_level(id), line[1]) * 100.0), 20, Ui.GOLD, false))
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 22)
+	bar.max_value = GameState.COPIES_TO_ENHANCE
+	bar.value = mini(state.spares(id), GameState.COPIES_TO_ENHANCE)
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background", Ui.flat(Ui.NAVY_DEEP, 11))
+	bar.add_theme_stylebox_override("fill", Ui.flat(Ui.PURPLE, 11))
+	var count := Ui.text("%d / %d" % [state.spares(id), GameState.COPIES_TO_ENHANCE], 16)
+	count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(count)
+	mid.add_child(bar)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(right)
+	var equip := Ui.button("장착 중" if id == state.weapon else "장착", Ui.GREEN.darkened(0.15) if id == state.weapon else Ui.BLUE, Vector2(120, 52), 22)
+	equip.disabled = id == state.weapon
+	equip.add_theme_stylebox_override("disabled", Ui.flat(Ui.GREEN.darkened(0.3), 16))
+	equip.pressed.connect(func():
+		if state.equip_weapon(id):
+			sfx.play("buy")
+			save_game()
+			show_tab("weapons"))
+	right.add_child(equip)
+	var max_ := state.weapon_level(id) >= GameState.WEAPON_MAX
+	var up := Ui.button("최고 강화" if max_ else "강화\n같은 무기 %d개" % GameState.COPIES_TO_ENHANCE, Ui.GREEN, Vector2(120, 76), 20)
+	up.disabled = not state.can_enhance(id)
+	up.pressed.connect(func():
+		if state.enhance_weapon(id):
+			sfx.play("boss")
+			toast("%s +%d!" % [GameState.weapon_name(id), state.weapon_level(id)])
+			save_game()
+			show_tab("weapons"))
+	right.add_child(up)
+
+
+## The forge chest: one or ten weapons for diamonds.
+func chest_banner() -> void:
+	var p := PanelContainer.new()
+	var sb := Ui.flat(Color8(232, 120, 50), 18, 0, 3, Color8(255, 190, 110))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 4
+	p.add_theme_stylebox_override("panel", sb)
+	content.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	p.add_child(row)
+	row.add_child(Ui.picture(load("res://art/weapons/Hammer.png"), 64))
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(names)
+	var t := Ui.text("대장간 상자", 30)
+	t.add_theme_color_override("font_outline_color", Color8(120, 40, 20))
+	names.add_child(t)
+	names.add_child(Ui.text("희귀 이상 확률 UP!", 18, Color8(255, 236, 200), false))
+	for n in [1, 10]:
+		var cost := GameState.CHEST_ONE if n == 1 else GameState.CHEST_TEN
+		var b := Ui.button("%d회\n%s" % [n, "무료" if state.unlimited else Num.fmt(cost)], Ui.BLUE if n == 1 else Ui.PURPLE, Vector2(108, 76), 20)
+		b.icon = Art.tex("gem")
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 22)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.disabled = state.gems < cost
+		var times: int = n
+		b.pressed.connect(func(): open_chest(times))
+		row.add_child(b)
+
+
+func open_chest(n: int) -> void:
+	var got := state.open_chest(n, rng)
+	if got.is_empty():
+		toast("다이아가 모자라요")
+		return
+	sfx.play("boss")
+	save_game()
+	picked = got.max()
+	show_tab("weapons")
+	ask("대장간 상자에서\n무기 %d개를 얻었어요!" % got.size(), "확인", func(): pass, false)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for id in got:
+		var t := Ui.tile(weapon_pic(id), 76, grade_color(id))
+		t.tooltip_text = GameState.weapon_name(id)
+		grid.add_child(t)
+	var center := CenterContainer.new()
+	center.add_child(grid)
+	var col: VBoxContainer = popup.find_children("*", "VBoxContainer", true, false)[0]
+	col.add_child(center)
+	col.move_child(center, 1)
+
+
+## One weapon in the collection grid; unknown ones are dark shapes.
+func weapon_tile(id: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(92, 112)
+	b.focus_mode = Control.FOCUS_NONE
+	var owned := state.owns(id)
+	var fill := grade_color(id) if owned else Ui.NAVY_DEEP
+	var sb := Ui.flat(fill.darkened(0.1), 16, 5, 3 if id == picked else 0, Color.WHITE)
+	if id != picked:
+		sb.border_width_bottom = 5
+		sb.border_color = fill.darkened(0.45)
+	for s_ in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(s_, sb)
+	var pic := Ui.picture(weapon_pic(id), 70)
+	pic.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE, 6)
+	if not owned:
+		pic.modulate = Color(0, 0, 0, 0.85)
+	b.add_child(pic)
+	if owned:
+		var lv := Ui.text("+%d" % state.weapon_level(id), 18, Color.WHITE, true, true)
+		lv.position = Vector2(8, 80)
+		b.add_child(lv)
+		var c := Ui.text("%d/%d" % [state.spares(id), GameState.COPIES_TO_ENHANCE], 16, Ui.GOLD if state.can_enhance(id) else Ui.SOFT)
+		c.position = Vector2(50, 82)
+		b.add_child(c)
+		if id == state.weapon:
+			var e := Ui.badge("E", Ui.GREEN, 16)
+			e.position = Vector2(60, 4)
+			b.add_child(e)
+		b.pressed.connect(func():
+			picked = id
+			show_tab("weapons"))
+	else:
+		var q := Ui.text("?", 34, Color.WHITE)
+		q.position = Vector2(37, 26)
+		b.add_child(q)
+		var g := Ui.text(GameState.GRADES[GameState.weapon_grade(id)][0], 16, grade_color(id).lightened(0.2))
+		g.position = Vector2(30, 84)
+		b.add_child(g)
+		b.pressed.connect(func(): toast("아직 없는 %s 무기예요" % GameState.GRADES[GameState.weapon_grade(id)][0]))
+	return b
+
+
+func build_skills_tab() -> void:
+	state.learn()
+	tab_header("스킬", Ui.pic("BookLight"), Ui.pic("BookLight"), "스킬북 %s" % ("무한" if state.unlimited else Num.fmt(state.books)))
+	# The slots: what the party uses in the fight.
+	var p := Ui.card()
+	content.add_child(p)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	p.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	col.add_child(head)
+	head.add_child(Ui.text("장착 슬롯", 24))
+	var n := Ui.text("%d / %d" % [state.equipped.size(), state.slots()], 22, Ui.GOLD, true, true)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(n)
+	head.add_child(Ui.text("눌러서 빼기", 18, Ui.SOFT, false))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(row)
+	for k in SLOTS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(70, 70)
+		b.focus_mode = Control.FOCUS_NONE
+		b.expand_icon = true
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var locked := k >= state.slots()
+		if k < state.equipped.size():
+			var id: String = state.equipped[k]
+			b.icon = Ui.pic(GameState.SKILLS[id][1])
+			b.pressed.connect(func():
+				state.unequip_skill(id)
+				save_game()
+				show_tab("skills"))
+		elif locked:
+			b.text = "St.%d" % GameState.SLOT_STAGES[k]
+		var st := round_style(Ui.CARD if k < state.equipped.size() else Ui.NAVY_DEEP, Ui.GOLD.darkened(0.2) if k < state.equipped.size() else Ui.GREY.darkened(0.3), 3)
+		for s_ in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(s_, st)
+		b.add_theme_font_override("font", Ui.font_ui)
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_color", Ui.SOFT)
+		row.add_child(b)
+	for id in GameState.SKILLS:
+		skill_row(id)
+
+
+## One skill: what it does, whether it is in a slot, and its level-up.
+func skill_row(id: String) -> void:
+	var sk: Array = GameState.SKILLS[id]
+	var open := state.skill_open(id)
+	var p := Ui.card(Ui.CARD if open else Ui.NAVY_DEEP)
+	content.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	p.add_child(row)
+	row.add_child(Ui.tile(Ui.pic(sk[1] + ("" if open else "Disabled")), 72))
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override("separation", 4)
+	row.add_child(texts)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	texts.add_child(head)
+	head.add_child(Ui.text(sk[0], 25, Color.WHITE if open else Ui.SOFT))
+	if not open:
+		var why := Ui.text("스테이지 %d를 깨면 배울 수 있어요" % int(sk[4]), 19, Ui.SOFT, false)
+		texts.add_child(why)
+		return
+	var lv := Ui.text("Lv.%d" % state.skill_level(id), 22, Ui.GOLD, true, true)
+	lv.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(lv)
+	var on: bool = id in state.equipped
+	var tag := Ui.button("장착 중" if on else "장착", Ui.GREEN.darkened(0.1) if on else Ui.BLUE, Vector2(84, 38), 17)
+	tag.disabled = not on and state.equipped.size() >= state.slots()
+	tag.pressed.connect(func():
+		if id in state.equipped:
+			state.unequip_skill(id)
+		elif not state.equip_skill(id):
+			toast("빈 슬롯이 없어요")
+		save_game()
+		show_tab("skills"))
+	head.add_child(tag)
+	var what := Ui.text(state.skill_text(id), 19, Ui.SOFT, false)
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	texts.add_child(what)
+	var cost := state.book_cost(id)
+	var up := Ui.button("레벨 업\nx%s" % ("0" if state.unlimited else str(cost)), Ui.GOLD.darkened(0.1), Vector2(112, 76), 20)
+	up.icon = Ui.pic("BookLight")
+	up.expand_icon = true
+	up.add_theme_constant_override("icon_max_width", 26)
+	up.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	up.disabled = state.books < cost
+	up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	up.pressed.connect(func():
+		if state.level_skill(id):
+			sfx.play("buy")
+			save_game()
+			show_tab("skills"))
+	row.add_child(up)
 
 
 func build_rebirth() -> void:
@@ -745,34 +1093,32 @@ func refresh_stage() -> void:
 
 
 func refresh_skills() -> void:
-	for id in skill_buttons:
-		var b: Button = skill_buttons[id]
+	for k in slot_buttons.size():
+		var b: Button = slot_buttons[k]
 		var cd: Label = b.get_child(0)
 		var sweep: TextureProgressBar = b.get_child(1)
-		var lock: Label = b.get_child(2)
-		var open := battle.skill_open(id)
-		var left: float = battle.cooldowns[id]
-		var on: bool = battle.active[id] > 0.0
-		b.icon = Ui.pic(SKILL_ICONS[id] + ("" if open else "Disabled"))
-		lock.visible = not open
-		cd.text = str(ceili(left)) if open and left > 0.0 else ""
-		sweep.value = left / float(GameState.SKILLS[id][2]) if open else 0.0
-		var ring := Ui.GOLD if on else (Ui.CARD_EDGE if open else Ui.GREY.darkened(0.3))
-		var st := round_style(Ui.CARD if open else Ui.NAVY_DEEP, ring, 5 if on else 3)
-		for s in ["normal", "hover", "pressed", "disabled", "focus"]:
-			b.add_theme_stylebox_override(s, st)
+		var under: Label = b.get_child(2)
+		var st: StyleBoxFlat
+		if k < state.equipped.size():
+			var id: String = state.equipped[k]
+			var left: float = battle.cooldowns[id]
+			var on: bool = battle.active[id] > 0.0
+			b.icon = Ui.pic(GameState.SKILLS[id][1])
+			cd.text = str(ceili(left)) if left > 0.0 else ""
+			sweep.value = left / float(GameState.SKILLS[id][2])
+			under.text = "Lv.%d" % state.skill_level(id)
+			st = round_style(Ui.CARD, Ui.GOLD if on else Ui.CARD_EDGE, 5 if on else 3)
+		else:
+			var locked := k >= state.slots()
+			b.icon = null
+			cd.text = "" if locked else "+"
+			sweep.value = 0.0
+			under.text = "St.%d" % GameState.SLOT_STAGES[k] if locked else ""
+			st = round_style(Ui.NAVY_DEEP, Ui.GREY.darkened(0.3), 3)
+		for s_ in ["normal", "hover", "pressed", "disabled", "focus"]:
+			b.add_theme_stylebox_override(s_, st)
 	auto_skill_button.text = "AUTO\n%s" % ("ON" if state.auto_skills else "OFF")
 	Ui.style_button(auto_skill_button, Ui.GREEN if state.auto_skills else Ui.GREY)
-
-
-func on_view_input(event: InputEvent) -> void:
-	var pressed := false
-	if event is InputEventScreenTouch:
-		pressed = event.pressed
-	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		pressed = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
-	if pressed:
-		battle.tap()
 
 
 # ---------------------------------------------------------- save / away ---

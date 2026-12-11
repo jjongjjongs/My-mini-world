@@ -211,10 +211,17 @@ func _process(delta: float) -> void:
 		cooldowns[id] = maxf(0.0, cooldowns[id] - delta)
 		active[id] = maxf(0.0, active[id] - delta)
 	hit_sound_t -= delta
+	state.learn()
 	if state.auto_skills and enemy != null:
-		for id in GameState.SKILLS:
-			if skill_ready(id) and (id != "whirl" or enemy.position.x <= contact_x() + 1.0):
-				use_skill(id)
+		var close := enemy.position.x <= contact_x() + 1.0
+		for id in state.equipped.duplicate():
+			if not skill_ready(id):
+				continue
+			if GameState.SKILLS[id][3] == 0.0 and not close:
+				continue  # Blows wait until the monster is in reach.
+			if id == "ice" and not enemy_boss:
+				continue
+			use_skill(id)
 	for i in allies.size():
 		allies[i].visible = state.allies[i] > 0
 	running = true
@@ -224,7 +231,7 @@ func _process(delta: float) -> void:
 		if spawn_in <= 0.0:
 			spawn()
 	else:
-		if enemy_boss:
+		if enemy_boss and active.ice <= 0.0:
 			boss_left -= delta
 			if boss_left <= 0.0:
 				fail_boss()
@@ -328,27 +335,24 @@ func animate(delta: float) -> void:
 
 # --------------------------------------------------------------- attacks ---
 
+## Criticals, and 축복 doubling everything.
 func roll(dmg: float) -> Array:
 	var crit: bool = active.focus > 0.0 or rng.randf() < state.crit_chance()
-	return [dmg * (state.crit_mult() if crit else 1.0), crit]
+	return [dmg * (state.crit_mult() if crit else 1.0) * bless(), crit]
+
+
+func bless() -> float:
+	return 2.0 if active.bless > 0.0 else 1.0
 
 
 func hero_attack() -> void:
 	act(hero_body, "attack")
 	var r := roll(state.hero_hit())
 	damage(r[0], r[1], enemy_center() + Vector2(rng.randi_range(-4, 4), rng.randi_range(-4, 2)))
-
-
-## A tap on the fight. Returns false when there is nothing to hit yet.
-func tap() -> bool:
-	if enemy == null or enemy.position.x > VIEW.x - 8:
-		return false
-	act(hero_body, "attack")
-	var r := roll(state.tap_hit())
-	var at := enemy_center() + Vector2(rng.randi_range(-6, 6), rng.randi_range(-6, 4))
-	sparkle(at)
-	damage(r[0], r[1], at)
-	return true
+	if active.clone > 0.0 and enemy != null:
+		# The shadow clone strikes as well.
+		var c := roll(state.hero_hit())
+		damage(c[0], c[1], enemy_center() + Vector2(rng.randi_range(-6, 6), rng.randi_range(-8, 0)))
 
 
 func shoot(i: int) -> void:
@@ -367,7 +371,8 @@ func shoot(i: int) -> void:
 	if a[5] == "arrow" or a[5] == "dagger":
 		s.rotation = (to - from).angle()
 	shots.append({"node": s, "from": from, "to": to, "t": 0.0, "dur": 0.3 if a[5] != "fire" else 0.4,
-		"arc": 10.0 if a[5] == "arrow" else 2.0, "dmg": state.ally_dps(i)})
+		"arc": 10.0 if a[5] == "arrow" else 2.0,
+		"dmg": state.ally_dps(i) * bless() * (3.0 if active.arrows > 0.0 else 1.0)})
 
 
 func damage(amount: float, crit: bool, at: Vector2) -> void:
@@ -427,6 +432,9 @@ func kill() -> void:
 	fall()
 	spawn_in = 0.35
 	if boss:
+		state.gems += GameState.boss_gems(state.stage)
+		state.books += GameState.boss_books(state.stage)
+		state.top_up()
 		state.stage += 1
 		state.kills = 0
 		state.best_stage = maxi(state.best_stage, state.stage)
@@ -460,26 +468,31 @@ func challenge_boss() -> void:
 # ---------------------------------------------------------------- skills ---
 
 func skill_open(id: String) -> bool:
-	return state.best_stage >= int(GameState.SKILLS[id][4])
+	return state.skill_open(id)
 
 
 func skill_ready(id: String) -> bool:
-	return skill_open(id) and cooldowns[id] <= 0.0
+	return skill_open(id) and id in state.equipped and cooldowns[id] <= 0.0
 
 
 func use_skill(id: String) -> bool:
 	if not skill_ready(id):
 		return false
 	var s: Array = GameState.SKILLS[id]
-	if id == "whirl":
+	if float(s[3]) == 0.0:
+		# A blow: it needs a monster to hit.
 		if enemy == null:
 			return false
-		var r := roll(state.hero_hit() * 20.0)
-		for k in 5:
-			sparkle(enemy_center() + Vector2(rng.randi_range(-10, 10), rng.randi_range(-10, 6)))
+		var hit := state.hero_hit() * state.skill_power(id)
+		if id == "assassin":
+			var share := 0.1 * (1.0 + 0.25 * (state.skill_level(id) - 1))
+			hit = enemy_max * share if enemy_boss else enemy_hp
+		var r := roll(hit) if id != "assassin" else [hit, true]
+		for k in (5 if id == "whirl" else 9):
+			sparkle(enemy_center() + Vector2(rng.randi_range(-12, 12), rng.randi_range(-14, 6)))
 		damage(r[0], r[1], enemy_center())
 	else:
-		active[id] = float(s[3])
+		active[id] = state.skill_time(id)
 	act(hero_body, "skill")
 	cooldowns[id] = float(s[2])
 	sfx.play("skill")

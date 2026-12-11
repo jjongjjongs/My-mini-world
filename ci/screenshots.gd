@@ -64,6 +64,23 @@ func run() -> void:
 	main.show_tab("rebirth")
 	await wait(100)
 	await shot("rebirth")
+	await play(45, 120, [60, 50, 40, 30, 0])
+	var w: GameState = main.state
+	w.weapons = {0: [3, 2], 1: [2, 1], 12: [4, 1], 13: [1, 0], 24: [2, 0], 26: [1, 3], 31: [2, 1], 38: [4, 2]}
+	w.weapon = 38
+	w.gems = 3200
+	main.picked = 38
+	main.show_tab("weapons")
+	await wait(80)
+	await shot("weapons")
+	main.scroll.scroll_vertical = 330
+	await wait(5)
+	await shot("weapons_grid")
+	w.books = 23
+	w.skill_levels = {"whirl": 3, "bolt": 4, "ice": 2}
+	main.show_tab("skills")
+	await wait(10)
+	await shot("skills")
 	await play(8, 25, [12, 6, 0, 0, 0], 10)
 	await wait(130)
 	await shot("field_boss")
