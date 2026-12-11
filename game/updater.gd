@@ -2,8 +2,7 @@ class_name Updater
 extends Node
 ## In-app updates for the Android build. On start it deletes any APK an
 ## earlier update left behind (by then that version is installed), then asks
-## GitHub for the newest Pixel Hero release (the repository also holds Mini
-## World's releases, so it looks for pixelhero-v tags). If it is newer, `available` fires; after
+## GitHub for the newest Pixel Hero release (pixelhero-v tags). If it is newer, `available` fires; after
 ## the player agrees, `download()` fetches the APK into the app's own storage
 ## and hands it to Android's installer.
 

@@ -1,16 +1,17 @@
 name: Pixel Hero build
-# Lives on the pixel-hero branch of the My-mini-world repository.
-# Pushes: test, export, sign with ANDROID_SIGNING (or a throwaway key) and
-# upload artifacts.
+# Pushes and pull requests: test, export, sign with ANDROID_SIGNING (or a
+# throwaway key) and upload artifacts.
 # Release build: a manual run, or a push whose commit message starts with
 # "Release ". Requires ANDROID_SIGNING, installs and launches the APK on an
 # Android 15 emulator, then publishes the APK and the zipped web build as
-# release pixelhero-v<version>, never marked "latest" (Mini World's in-app
-# updater reads the latest release). No Pages deploy: the site is Mini World's.
+# release pixelhero-v<version>.
+# Pushes to main and manual runs also deploy the web build to GitHub Pages
+# (Settings > Pages > Source must be "GitHub Actions").
 on:
   workflow_dispatch:
   push:
-    branches: [pixel-hero]
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 
@@ -56,6 +57,34 @@ jobs:
           name: PixelHero-web
           path: build/web/
           if-no-files-found: error
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Download the web build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name PixelHero-web --dir site
+          test -s site/index.wasm
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
 
   install-test:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release ')
@@ -132,9 +161,10 @@ jobs:
             echo "픽셀 용사 키우기 $VERSION 입니다."
             echo
             echo "- **$apk**: 안드로이드 설치 파일입니다. 휴대폰에서 눌러 설치하세요."
+            echo "- **브라우저에서 바로 하기**: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
             echo "- **$web**: 웹 버전 파일입니다. 직접 호스팅할 때 쓰세요."
             echo
             echo "![플레이 화면](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$REVISION/docs/images/snow.png)"
           } > notes.md
-          gh release create "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$REVISION" --latest=false \
+          gh release create "$tag" "$apk" "$web" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$REVISION" \
             --title "픽셀 용사 키우기 $VERSION" --notes-file notes.md
