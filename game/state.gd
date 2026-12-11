@@ -21,11 +21,11 @@ const UPGRADES := {
 ## Allies: [name, sprite, base cost, damage per second per level, stage it joins at, shot]
 ## The priest deals no damage but raises everyone's.
 const ALLIES := [
-	["궁수", "archer", 50.0, 5.0, 1, "arrow"],
-	["마법사", "mage", 1000.0, 60.0, 5, "orb"],
-	["도적", "rogue", 20000.0, 700.0, 15, "dagger"],
-	["성직자", "priest", 400000.0, 0.0, 30, "sparkle"],
-	["용기사", "dragoon", 8000000.0, 120000.0, 50, "fire"],
+	["궁수 리나", "rina", 50.0, 5.0, 1, "arrow"],
+	["마법사 모모", "momo", 1000.0, 60.0, 5, "orb"],
+	["도적 쥐똥", "jjidong", 20000.0, 700.0, 15, "dagger"],
+	["사제 세라", "sera", 400000.0, 0.0, 30, "sparkle"],
+	["용기사 레드", "red", 8000000.0, 120000.0, 50, "fire"],
 ]
 const ALLY_GROWTH := 1.1
 ## Skills: id -> [name, icon, cooldown, how long it lasts, stage it opens at, what it does]
@@ -35,15 +35,26 @@ const SKILLS := {
 	"rain": ["황금비", "i_rain", 60.0, 15.0, 20, "15초 동안 골드 3배"],
 	"focus": ["집중", "i_focus", 50.0, 10.0, 35, "10초 동안 모든 공격이 치명타"],
 }
-## Lands, ten stages each, and who lives there: [name, monsters, tints].
+## Lands, ten stages each: [name, monsters, boss sprite, boss name].
 const LANDS := [
-	["초록 들판", ["slime", "mushroom", "wolf"], [Color.WHITE, Color.WHITE, Color.WHITE]],
-	["어둠 동굴", ["bat", "skeleton", "golem"], [Color.WHITE, Color.WHITE, Color.WHITE]],
-	["눈꽃 설원", ["ghost", "wolf", "slime"], [Color(0.8, 0.95, 1.0), Color(1.3, 1.35, 1.45), Color(0.55, 0.8, 1.6)]],
-	["불꽃 화산", ["imp", "golem", "bat"], [Color.WHITE, Color(1.5, 0.7, 0.55), Color(1.6, 0.6, 0.5)]],
+	["초록 들판", ["slime", "mushroom", "boar"], "slime_king", "말랑대왕"],
+	["어둠 동굴", ["bat", "ghost", "skeleton"], "skeleton_foreman", "뼈다귀 감독"],
+	["눈꽃 설원", ["snow_wolf", "ice_golem", "snowman"], "frost_queen", "서리 여왕"],
+	["불꽃 화산", ["fire_imp", "magma_lizard", "fire_spirit"], "lava_golem", "용암 골렘"],
 ]
+## The last stage of every round of the lands belongs to the Ashen King.
+const KING := ["ashen_king_grey", "잿빛 왕 그레이"]
+## Monsters that float above the ground.
+const FLYING := ["bat", "ghost", "fire_spirit"]
+## Typing this in 쿠폰 makes gold and diamonds endless (again: back to normal).
+const COUPON_UNLIMITED := "PIXELKING"
+const LOTS := 1.0e60
+const LOTS_GEMS := 999999999
 
 var gold := 0.0
+var gems := 0
+## Endless gold and diamonds, from the test coupon.
+var unlimited := false
 var souls := 0
 var stage := 1
 var kills := 0
@@ -139,6 +150,14 @@ static func land_of(s: int) -> int:
 	return ((s - 1) / 10) % LANDS.size()
 
 
+## The boss at the end of stage `s`: [sprite, name].
+static func boss_of(s: int) -> Array:
+	if s % (10 * LANDS.size()) == 0:
+		return KING
+	var l: Array = LANDS[land_of(s)]
+	return [l[2], l[3]]
+
+
 ## Monsters get a new colour each time the lands come round again.
 static func loop_tint(s: int) -> Color:
 	var loop := (s - 1) / (10 * LANDS.size())
@@ -214,6 +233,7 @@ func buy_upgrade(id: String, amount := 1) -> bool:
 		return false
 	gold -= cost
 	upgrades[id] = level(id) + n
+	top_up()
 	return true
 
 
@@ -230,7 +250,30 @@ func buy_ally(i: int, amount := 1) -> bool:
 		return false
 	gold -= cost
 	allies[i] += n
+	top_up()
 	return true
+
+
+# --------------------------------------------------------------- coupon ---
+
+## Uses a coupon code. Returns what happened, for the player to read.
+func redeem(code: String) -> String:
+	if code.strip_edges().to_upper() != COUPON_UNLIMITED:
+		return "없는 쿠폰이에요"
+	unlimited = not unlimited
+	if unlimited:
+		top_up()
+		return "골드와 다이아가 무한이 됐어요!"
+	gold = 0.0
+	gems = 0
+	return "무한 골드·다이아를 껐어요"
+
+
+## Keeps the purse full while the coupon is on.
+func top_up() -> void:
+	if unlimited:
+		gold = LOTS
+		gems = LOTS_GEMS
 
 
 # --------------------------------------------------------------- reward ---
@@ -262,6 +305,7 @@ func rebirth() -> int:
 	for id in upgrades:
 		upgrades[id] = 0
 	allies = [0, 0, 0, 0, 0]
+	top_up()
 	return got
 
 
@@ -280,7 +324,7 @@ func offline_gold(secs: float) -> float:
 
 func to_dict() -> Dictionary:
 	return {
-		"gold": gold, "souls": souls, "stage": stage, "kills": kills, "best_stage": best_stage,
+		"gold": gold, "gems": gems, "unlimited": unlimited, "souls": souls, "stage": stage, "kills": kills, "best_stage": best_stage,
 		"farming": farming, "auto_boss": auto_boss, "auto_skills": auto_skills, "upgrades": upgrades,
 		"allies": allies, "rebirths": rebirths, "last_time": last_time, "total_kills": total_kills,
 		"total_gold": total_gold, "sound": sound,
@@ -289,6 +333,8 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	gold = float(d.get("gold", 0.0))
+	gems = int(d.get("gems", 0))
+	unlimited = bool(d.get("unlimited", false))
 	souls = int(d.get("souls", 0))
 	stage = maxi(1, int(d.get("stage", 1)))
 	kills = clampi(int(d.get("kills", 0)), 0, KILLS_PER_STAGE)

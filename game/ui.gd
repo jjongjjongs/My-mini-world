@@ -108,3 +108,14 @@ static func icon(name: String, scale := 3, tint := Color.WHITE) -> TextureRect:
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
+
+
+## A picture (a portrait) shown `size` screen pixels wide.
+static func picture(t: Texture2D, size := 64) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = t
+	r.custom_minimum_size = Vector2(size, size)
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r

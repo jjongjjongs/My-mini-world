@@ -45,6 +45,37 @@ func run() -> void:
 	check(GameState.land_of(1) == 0 and GameState.land_of(11) == 1 and GameState.land_of(41) == 0, "lands change every ten stages")
 	check(GameState.loop_tint(5) == Color.WHITE and GameState.loop_tint(45) != Color.WHITE, "monsters change colour on the next round")
 
+	# Bosses and drawn creatures.
+	check(GameState.boss_of(5)[0] == "slime_king" and GameState.boss_of(35)[0] == "lava_golem", "each land has its boss")
+	check(GameState.boss_of(40)[0] == "ashen_king_grey" and GameState.boss_of(80)[0] == "ashen_king_grey", "the Ashen King ends each round")
+	var ids := ["dot", GameState.KING[0]]
+	for a in GameState.ALLIES:
+		ids.append(a[1])
+	for l in GameState.LANDS:
+		ids.append(l[2])
+		ids.append_array(l[1])
+	var drawn := true
+	for id in ids:
+		var sf := Sprites.frames(id)
+		drawn = drawn and sf.has_animation("idle") and sf.has_animation("attack") and sf.get_frame_count("idle") >= 4
+		drawn = drawn and (sf.has_animation("death") or sf.has_animation("defeat") or sf.has_animation("run"))
+	check(drawn and ids.size() == 23, "all 23 creatures have their motions")
+	for a in GameState.ALLIES:
+		drawn = drawn and Sprites.portrait(a[1]) != null
+	check(drawn and Sprites.portrait("frost_queen").get_width() == 64, "portraits")
+
+	# The test coupon.
+	var c := GameState.new()
+	check(c.redeem("nope") == "없는 쿠폰이에요" and not c.unlimited, "a wrong coupon does nothing")
+	c.redeem(" pixelking ")
+	check(c.unlimited and c.gold == GameState.LOTS and c.gems == GameState.LOTS_GEMS, "the coupon fills gold and diamonds")
+	check(c.buy_upgrade("atk", -1) and c.level("atk") > 100 and c.gold == GameState.LOTS, "and they never run out")
+	var cc := GameState.new()
+	cc.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	check(cc.unlimited and cc.gems == GameState.LOTS_GEMS, "the coupon is saved")
+	c.redeem("PIXELKING")
+	check(not c.unlimited and c.gold == 0.0, "the same coupon turns it off")
+
 	# Save round trip.
 	s.stage = 12
 	s.best_stage = 14
@@ -172,6 +203,13 @@ func run() -> void:
 	main.show_tab("info")
 	await frames(1)
 	check(main.content.get_child_count() > 0, "the info tab shows records")
+	main.ask_coupon()
+	var field: LineEdit = main.popup.find_children("*", "LineEdit", true, false)[0]
+	field.text = "PIXELKING"
+	(main.popup.find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	await frames(2)
+	check(st.unlimited and main.gold_label.text == "무한" and main.gem_label.text == "무한", "the coupon from the menu")
+	st.redeem("PIXELKING")
 
 	# Coming back later pays out.
 	main.save_game()

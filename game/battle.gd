@@ -1,6 +1,7 @@
 class_name Battle
 extends Node2D
-## The fight, drawn at 180×150 pixels and scaled up: the hero and allies run
+## The fight, laid out on 135×112 pixels, drawn at twice that so the 48-pixel
+## characters keep every pixel, then scaled up: the hero and allies run
 ## through the land, meet monsters and knock them down. Each tenth monster of
 ## a stage is a boss that has to be beaten in 30 seconds.
 
@@ -9,12 +10,15 @@ signal stage_changed
 signal boss_failed
 
 const VIEW := Vector2i(135, 112)
+## Drawn pixels per layout pixel.
+const ZOOM := 2
 const FEET := 97.0
-const HERO_X := 60.0
-const CONTACT := 82.0
+const HERO_X := 74.0
 const RUN := 60.0
 ## Where the allies stand, behind the hero.
-const SLOTS := [Vector2(46, 92), Vector2(35, 101), Vector2(25, 91), Vector2(15, 100), Vector2(6, 90)]
+const SLOTS := [Vector2(61, 94), Vector2(48, 100), Vector2(35, 93), Vector2(22, 100), Vector2(9, 94)]
+## Motions that play once and should not be cut short by walking.
+const ONCE := ["attack", "skill", "special", "hurt"]
 
 var state: GameState
 var sfx: Sfx
@@ -30,14 +34,17 @@ var ground_s: Sprite2D
 var actors: Node2D
 var fx: Node2D
 var hero: Node2D
-var hero_body: Sprite2D
-var sword: Sprite2D
-var swing := 0.0
+var hero_body: AnimatedSprite2D
 var swing_t := 0.0
 var allies: Array[Node2D] = []
 var ally_timers := [0.3, 0.55, 0.8, 0.4, 0.65]
 var enemy: Node2D
-var enemy_sprite: Sprite2D
+var enemy_sprite: AnimatedSprite2D
+var enemy_id := ""
+var enemy_lift := 0.0
+var enemy_act_t := 0.0
+var enemy_acts := 0
+var corpses: Array = []
 var enemy_hp := 0.0
 var enemy_max := 0.0
 var enemy_boss := false
@@ -63,6 +70,7 @@ func setup(state_: GameState, sfx_: Sfx) -> void:
 	state = state_
 	sfx = sfx_
 	rng.randomize()
+	scale = Vector2(ZOOM, ZOOM)
 	font = load("res://art/fonts/Galmuri7.ttf")
 	sky_s = layer_sprite()
 	sky_s.scale = Vector2(VIEW.x, 1)
@@ -81,13 +89,7 @@ func setup(state_: GameState, sfx_: Sfx) -> void:
 	hero = Node2D.new()
 	hero.position = Vector2(HERO_X, FEET)
 	actors.add_child(hero)
-	hero_body = body(hero, "hero")
-	sword = Sprite2D.new()
-	sword.texture = Art.tex("sword")
-	sword.centered = false
-	sword.offset = Vector2(-1, -7)
-	sword.position = Vector2(3, -5)
-	hero.add_child(sword)
+	hero_body = body(hero, "dot")
 	for i in GameState.ALLIES.size():
 		var a := Node2D.new()
 		a.position = SLOTS[i]
@@ -118,14 +120,28 @@ func layer_sprite() -> Sprite2D:
 	return s
 
 
-## A character's sprite, standing with its feet on the node's position.
-func body(parent: Node2D, sprite: String, tint := Color.WHITE) -> Sprite2D:
-	var s := Sprite2D.new()
-	s.texture = Art.tex(sprite, tint)
-	s.centered = false
-	s.offset = Vector2(-8, -16)
+## A character, standing with its feet on the node's position.
+func body(parent: Node2D, id: String) -> AnimatedSprite2D:
+	var s := Sprites.make(id)
 	parent.add_child(s)
 	return s
+
+
+## Keeps looping `motion` (run, idle, walk …) unless a one-off motion is playing.
+static func pose(s: AnimatedSprite2D, motion: String) -> void:
+	if s.animation in ONCE and s.is_playing():
+		return
+	if not s.sprite_frames.has_animation(motion):
+		motion = "idle"
+	if s.animation != motion or not s.is_playing():
+		s.play(motion)
+
+
+## Plays a one-off motion (attack, skill …) from its start.
+static func act(s: AnimatedSprite2D, motion: String) -> void:
+	if s.sprite_frames.has_animation(motion):
+		s.stop()
+		s.play(motion)
 
 
 func label_node(size: int, color := Color.WHITE) -> Label:
@@ -171,25 +187,27 @@ func update_layers() -> void:
 
 func spawn() -> void:
 	var l: Array = GameState.LANDS[GameState.land_of(state.stage)]
-	var k: int = rng.randi() % l[1].size()
 	enemy_boss = state.boss_next()
-	var tint: Color = l[2][k]
-	var loop := GameState.loop_tint(state.stage)
-	enemy_tint = Color(tint.r * loop.r, tint.g * loop.g, tint.b * loop.b)
-	enemy = Node2D.new()
-	enemy.position = Vector2(VIEW.x + 2, FEET)
-	actors.add_child(enemy)
-	enemy_sprite = body(enemy, l[1][k], enemy_tint)
-	var top := -20.0
+	enemy_tint = GameState.loop_tint(state.stage)
 	if enemy_boss:
-		enemy_sprite.scale = Vector2(2, 2)
-		enemy_sprite.offset = Vector2(-8, -16)
-		var crown := Sprite2D.new()
-		crown.texture = Art.tex("crown")
-		crown.position = Vector2(0, -34)
-		enemy.add_child(crown)
-		top = -40.0
+		var b := GameState.boss_of(state.stage)
+		enemy_id = b[0]
+		banner.text = b[1]
+		banner_t = 1.6
 		boss_left = GameState.BOSS_TIME
+	else:
+		enemy_id = l[1][rng.randi() % l[1].size()]
+	enemy_lift = 10.0 if enemy_id in GameState.FLYING else 0.0
+	enemy_act_t = 1.2
+	enemy_acts = 0
+	enemy = Node2D.new()
+	enemy.position = Vector2(VIEW.x + half_width() + 2, FEET)
+	actors.add_child(enemy)
+	enemy_sprite = body(enemy, enemy_id)
+	enemy_sprite.position.y = -enemy_lift
+	enemy_sprite.modulate = enemy_tint
+	pose(enemy_sprite, "fly" if enemy_lift > 0.0 else "walk")
+	var top := -Sprites.height(enemy_id) - enemy_lift - 4.0
 	var w := 30.0 if enemy_boss else 18.0
 	var back := ColorRect.new()
 	back.color = Art.PAL["k"]
@@ -205,12 +223,19 @@ func spawn() -> void:
 	enemy_hp = enemy_max
 
 
+## Half the drawn width of the monster, in fight pixels.
+func half_width() -> float:
+	var used: Rect2i = Sprites.bounds(enemy_id)[1]
+	return used.size.x * 0.25
+
+
+## Where the monster stops, just in front of the hero's sword.
 func contact_x() -> float:
-	return CONTACT + (10.0 if enemy_boss else 0.0)
+	return HERO_X + 12.0 + half_width()
 
 
 func enemy_center() -> Vector2:
-	return enemy.position + Vector2(0, -16 if enemy_boss else -8)
+	return enemy.position + Vector2(0, -Sprites.height(enemy_id) * 0.5 - enemy_lift)
 
 
 func _process(delta: float) -> void:
@@ -247,6 +272,11 @@ func _process(delta: float) -> void:
 			swing_t = minf(swing_t, 0.2)
 		else:
 			running = false
+			enemy_act_t -= delta
+			if enemy_act_t <= 0.0:
+				enemy_acts += 1
+				enemy_act_t = rng.randf_range(1.6, 2.6)
+				act(enemy_sprite, "special" if enemy_boss and enemy_acts % 3 == 0 else "attack")
 			swing_t -= delta
 			if swing_t <= 0.0:
 				var speed := state.swings_per_sec() * (2.0 if active.rage > 0.0 else 1.0)
@@ -267,20 +297,29 @@ func _process(delta: float) -> void:
 
 func animate(delta: float) -> void:
 	update_layers()
-	# Bobbing while running; allies bob out of step.
-	var step := fmod(t, 0.3) < 0.15
-	hero_body.position.y = -1.0 if running and step else 0.0
-	for i in allies.size():
-		(allies[i].get_child(0) as Sprite2D).position.y = -1.0 if fmod(t + i * 0.11, 0.3) < 0.15 and running else 0.0
-	# The sword swings down and back.
-	swing = maxf(0.0, swing - delta)
-	var p := 1.0 - swing / 0.18
-	sword.rotation = -0.5 + 2.1 * sin(p * PI) if swing > 0.0 else -0.5
+	var motion := "run" if running else "idle"
+	pose(hero_body, motion)
+	for a in allies:
+		pose(a.get_child(0) as AnimatedSprite2D, motion)
 	if enemy != null:
-		enemy_sprite.position.y = -1.0 if fmod(t, 0.5) < 0.25 else 0.0
+		if enemy.position.x > contact_x():
+			pose(enemy_sprite, "fly" if enemy_lift > 0.0 else "walk")
+		else:
+			pose(enemy_sprite, "idle")
 		flash = maxf(0.0, flash - delta)
-		enemy_sprite.modulate = Color(3, 3, 3) if flash > 0.0 else Color.WHITE
+		enemy_sprite.modulate = Color(3, 3, 3) if flash > 0.0 else enemy_tint
 		hp_fill.scale.x = clampf(enemy_hp / enemy_max, 0.0, 1.0)
+	# The fallen stay on the ground while their last motion plays, then fade.
+	for c in corpses.duplicate():
+		c.t += delta
+		var node: Node2D = c.node
+		if running:
+			node.position.x -= RUN * delta
+		if c.t > 0.7:
+			node.modulate.a = clampf((1.2 - c.t) / 0.5, 0.0, 1.0)
+		if c.t > 1.2:
+			corpses.erase(c)
+			node.queue_free()
 	for s in shots.duplicate():
 		s.t += delta
 		var k: float = minf(s.t / s.dur, 1.0)
@@ -331,7 +370,7 @@ func roll(dmg: float) -> Array:
 
 
 func hero_attack() -> void:
-	swing = 0.18
+	act(hero_body, "attack")
 	var r := roll(state.hero_hit())
 	damage(r[0], r[1], enemy_center() + Vector2(rng.randi_range(-4, 4), rng.randi_range(-4, 2)))
 
@@ -340,7 +379,7 @@ func hero_attack() -> void:
 func tap() -> bool:
 	if enemy == null or enemy.position.x > VIEW.x - 8:
 		return false
-	swing = 0.18
+	act(hero_body, "attack")
 	var r := roll(state.tap_hit())
 	var at := enemy_center() + Vector2(rng.randi_range(-6, 6), rng.randi_range(-6, 4))
 	sparkle(at)
@@ -350,7 +389,8 @@ func tap() -> bool:
 
 func shoot(i: int) -> void:
 	var a: Array = GameState.ALLIES[i]
-	var from := allies[i].position + Vector2(6, -9)
+	var from := allies[i].position + Vector2(6, -12)
+	act(allies[i].get_child(0) as AnimatedSprite2D, "attack")
 	if a[5] == "sparkle":
 		# The priest blesses the party instead of attacking.
 		sparkle(hero.position + Vector2(rng.randi_range(-6, 6), -18))
@@ -420,8 +460,7 @@ func kill() -> void:
 		fx.add_child(c)
 		coins.append({"node": c, "t": 0.0, "vel": Vector2(rng.randf_range(-30, 40), rng.randf_range(-110, -60)), "at": at})
 	sfx.play("coin")
-	enemy.queue_free()
-	enemy = null
+	fall()
 	spawn_in = 0.35
 	if boss:
 		state.stage += 1
@@ -471,16 +510,27 @@ func use_skill(id: String) -> bool:
 	if id == "whirl":
 		if enemy == null:
 			return false
-		swing = 0.18
 		var r := roll(state.hero_hit() * 20.0)
 		for k in 5:
 			sparkle(enemy_center() + Vector2(rng.randi_range(-10, 10), rng.randi_range(-10, 6)))
 		damage(r[0], r[1], enemy_center())
 	else:
 		active[id] = float(s[3])
+	act(hero_body, "skill")
 	cooldowns[id] = float(s[2])
 	sfx.play("skill")
 	return true
+
+
+## The monster falls: its hit-point bar goes and its last motion plays.
+func fall() -> void:
+	for c in enemy.get_children():
+		if c != enemy_sprite:
+			c.queue_free()
+	enemy_sprite.modulate = enemy_tint
+	act(enemy_sprite, "defeat" if enemy_sprite.sprite_frames.has_animation("defeat") else "death")
+	corpses.append({"node": enemy, "t": 0.0})
+	enemy = null
 
 
 ## Clears the monster (after a rebirth).

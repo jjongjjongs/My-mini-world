@@ -297,6 +297,16 @@ const SPRITES := {
 		"kyryybyryk",
 		"kkkkkkkkkk",
 	],
+	"gem": [
+		"..kkkkk..",
+		".kfmmmMk.",
+		"kfmmmmMMk",
+		"kMMMMMMMk",
+		".kmmmmMk.",
+		"..kmmMk..",
+		"...kMk...",
+		"....k....",
+	],
 	"coin": [
 		"..kkkk..",
 		".kyyyyk.",

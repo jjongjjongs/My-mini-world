@@ -16,6 +16,7 @@ var view: TextureRect
 var updater: Updater
 var gold_label: Label
 var soul_label: Label
+var gem_label: Label
 var stage_label: Label
 var land_label: Label
 var progress: HBoxContainer
@@ -73,7 +74,7 @@ func _ready() -> void:
 
 func build_battle(col: VBoxContainer) -> void:
 	viewport = SubViewport.new()
-	viewport.size = Battle.VIEW
+	viewport.size = Battle.VIEW * Battle.ZOOM
 	viewport.snap_2d_transforms_to_pixel = true
 	viewport.snap_2d_vertices_to_pixel = true
 	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
@@ -101,6 +102,12 @@ func build_battle(col: VBoxContainer) -> void:
 	top.add_child(Ui.icon("coin", 4))
 	gold_label = Ui.text("0", 36, Ui.GOLD)
 	top.add_child(gold_label)
+	var gap0 := Control.new()
+	gap0.custom_minimum_size.x = 14
+	top.add_child(gap0)
+	top.add_child(Ui.icon("gem", 4))
+	gem_label = Ui.text("0", 36, Art.PAL["m"])
+	top.add_child(gem_label)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -275,7 +282,10 @@ func add_row(key: Variant) -> void:
 		pic = GameState.ALLIES[key][1]
 	var frame := Ui.panel(Ui.PANEL_DARK)
 	frame.custom_minimum_size = Vector2(72, 72)
-	frame.add_child(Ui.icon(pic, 4 if key is String else 3))
+	if key is String:
+		frame.add_child(Ui.icon(pic, 4))
+	else:
+		frame.add_child(Ui.picture(Sprites.portrait(pic), 64))
 	row.add_child(frame)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -408,6 +418,7 @@ func build_info() -> void:
 		["처치한 몬스터", Num.fmt(state.total_kills)],
 		["모은 골드", Num.fmt(state.total_gold)],
 		["환생", "%d번" % state.rebirths],
+		["다이아", "무한" if state.unlimited else Num.fmt(state.gems)],
 		["버전", Updater.current_version()],
 	]
 	for l in lines:
@@ -424,12 +435,35 @@ func build_info() -> void:
 		save_game()
 		show_tab("info"))
 	col.add_child(sound)
+	var coupon := Ui.button("쿠폰 입력", Ui.BLUE, Vector2(0, 64))
+	coupon.pressed.connect(ask_coupon)
+	col.add_child(coupon)
+
+
+## A box to type a coupon code into.
+func ask_coupon() -> void:
+	var field := LineEdit.new()
+	field.placeholder_text = "쿠폰 번호"
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.custom_minimum_size = Vector2(0, 64)
+	field.add_theme_font_size_override("font_size", 30)
+	ask("쿠폰 번호를 넣어 주세요", "사용", func():
+		toast(state.redeem(field.text))
+		sfx.play("buy")
+		save_game()
+		show_tab(tab))
+	var col: VBoxContainer = popup.find_children("*", "VBoxContainer", true, false)[0]
+	col.add_child(field)
+	col.move_child(field, 1)
+	field.grab_focus.call_deferred()
 
 
 # ------------------------------------------------------------- per frame ---
 
 func _process(delta: float) -> void:
-	gold_label.text = Num.fmt(state.gold)
+	state.top_up()
+	gold_label.text = "무한" if state.unlimited else Num.fmt(state.gold)
+	gem_label.text = "무한" if state.unlimited else Num.fmt(state.gems)
 	soul_label.text = str(state.souls)
 	refresh_t -= delta
 	if refresh_t <= 0.0:
