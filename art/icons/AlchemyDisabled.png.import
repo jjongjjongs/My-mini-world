@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bt555vnadsfh1"
-path="res://.godot/imported/away.png-e235a586315cb759c8e45f7153edf8d9.ctex"
+uid="uid://dlm7g6jufjewy"
+path="res://.godot/imported/AlchemyDisabled.png-d407c51a5db22e11b7a9725bd59c0328.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/images/away.png"
-dest_files=["res://.godot/imported/away.png-e235a586315cb759c8e45f7153edf8d9.ctex"]
+source_file="res://art/icons/AlchemyDisabled.png"
+dest_files=["res://.godot/imported/AlchemyDisabled.png-d407c51a5db22e11b7a9725bd59c0328.ctex"]
 
 [params]
 

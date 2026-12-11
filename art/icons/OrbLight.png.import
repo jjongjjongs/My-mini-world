@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c15iibtoebgmi"
-path="res://.godot/imported/rebirth.png-d2fad251de3714efa43fe204ea34af87.ctex"
+uid="uid://bt40d7e2nmnqy"
+path="res://.godot/imported/OrbLight.png-d40b55d4f0cb2fd65a70ac9e7133175e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/images/rebirth.png"
-dest_files=["res://.godot/imported/rebirth.png-d2fad251de3714efa43fe204ea34af87.ctex"]
+source_file="res://art/icons/OrbLight.png"
+dest_files=["res://.godot/imported/OrbLight.png-d40b55d4f0cb2fd65a70ac9e7133175e.ctex"]
 
 [params]
 

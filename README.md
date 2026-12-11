@@ -11,8 +11,9 @@
 | --- | --- |
 | ![](docs/images/rebirth.png) | ![](docs/images/away.png) |
 
+| 들판의 보스 | 쿠폰을 쓴 정보 탭 |
+| --- | --- |
 | ![](docs/images/field_boss.png) | ![](docs/images/king_coupon.png) |
-|---|---|
 
 ## 놀이 방법
 
@@ -40,9 +41,12 @@
 - 캐릭터와 몬스터는 `art/sprites/<이름>/`의 스프라이트입니다. 동작마다 가로로 이어 붙인 PNG(idle, run,
   walk, fly, attack, skill, special, hurt, death, defeat)와 64×64 초상화(portrait.png)가 있고,
   `game/sprites.gd`가 읽어 애니메이션으로 만듭니다. 동료·몬스터는 48×48, 보스는 96×96입니다.
-- 아이콘과 효과는 `game/art.gd`에 글자로 그린 픽셀아트(한 글자가 한 픽셀)이고, 배경은 `game/scenery.gd`가
-  코드로 그립니다. 효과음도 `game/sfx.gd`에서 만들어 냅니다.
-- 전투는 135×112 칸 위에서 계산하고 270×224 픽셀로 그린 뒤(캐릭터 그림 한 픽셀이 한 픽셀) 2배로 키워 보여 줍니다.
+- 스테이지 배경은 `art/backgrounds/<보스>.png`로, 땅마다 그 땅 보스의 무대를 그린 그림입니다(40스테이지마다
+  잿빛 왕의 왕좌). 전투 화면 뒤에 원래 해상도로 깔고, 전투는 투명한 화면에 그려 위에 겹칩니다.
+- 메뉴는 `game/ui.gd`의 둥근 카드와 버튼, 주아·검은고딕 글꼴로 그립니다. 강화·스킬·탭 아이콘은
+  `art/icons/`(Ninja Adventure 팩), 동전·다이아·화살 같은 작은 그림과 효과는 `game/art.gd`에 글자로 그린
+  픽셀아트(한 글자가 한 픽셀)입니다. 효과음은 `game/sfx.gd`에서 만들어 냅니다.
+- 전투는 135×100 칸 위에서 계산하고 270×200 픽셀로 그린 뒤(캐릭터 그림 한 픽셀이 한 픽셀) 2배로 키워 보여 줍니다.
 - 테스트: `godot --headless --fixed-fps 60 --script tests/smoke.gd`
 - 스크린샷: `godot --path . --resolution 540x960 --script res://ci/screenshots.gd -- docs/images`
 - 아이콘: `godot --headless --path . --script res://ci/make_icon.gd`
@@ -51,6 +55,8 @@
   릴리스를 올립니다(저장소 비밀 `ANDROID_SIGNING` 필요). 릴리스는 하나뿐이고, 새 버전이 나오면 그 릴리스의
   태그를 `pixelhero-v<버전>`으로 옮기고 파일을 새 것으로 바꿉니다.
 
-## 글꼴
+## 글꼴과 그림
 
-[갈무리](https://github.com/quiple/galmuri) (SIL Open Font License 1.1, `art/fonts/OFL.md`)
+- 글꼴: [주아](https://fonts.google.com/specimen/Jua), [Black Han Sans](https://github.com/zesstype/Black-Han-Sans),
+  [갈무리](https://github.com/quiple/galmuri) (모두 SIL Open Font License 1.1, `art/fonts/OFL*.txt`, `art/fonts/OFL.md`)
+- 아이콘: [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA (CC0 1.0, `art/icons/LICENSE.txt`)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://diaqjufb70n2g"
-path="res://.godot/imported/cave.png-0d0e8829278f0b8e744a59d7aabd120d.ctex"
+uid="uid://cfr8slv2a2xee"
+path="res://.godot/imported/Alchemy.png-c3279bc688153b03662d1c809e10eca5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/images/cave.png"
-dest_files=["res://.godot/imported/cave.png-0d0e8829278f0b8e744a59d7aabd120d.ctex"]
+source_file="res://art/icons/Alchemy.png"
+dest_files=["res://.godot/imported/Alchemy.png-c3279bc688153b03662d1c809e10eca5.ctex"]
 
 [params]
 

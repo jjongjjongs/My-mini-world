@@ -1,7 +1,8 @@
 class_name Battle
 extends Node2D
-## The fight, laid out on 135×112 pixels, drawn at twice that so the 48-pixel
-## characters keep every pixel, then scaled up: the hero and allies run
+## The fight, laid out on 135×100 pixels, drawn at twice that so the 48-pixel
+## characters keep every pixel, then scaled up over the stage's painted
+## background (drawn by the main screen): the hero and allies run
 ## through the land, meet monsters and knock them down. Each tenth monster of
 ## a stage is a boss that has to be beaten in 30 seconds.
 
@@ -9,14 +10,14 @@ signal killed(boss: bool, gold: float)
 signal stage_changed
 signal boss_failed
 
-const VIEW := Vector2i(135, 112)
+const VIEW := Vector2i(135, 100)
 ## Drawn pixels per layout pixel.
 const ZOOM := 2
-const FEET := 97.0
+const FEET := 92.0
 const HERO_X := 74.0
 const RUN := 60.0
 ## Where the allies stand, behind the hero.
-const SLOTS := [Vector2(61, 94), Vector2(48, 100), Vector2(35, 93), Vector2(22, 100), Vector2(9, 94)]
+const SLOTS := [Vector2(61, 89), Vector2(48, 95), Vector2(35, 88), Vector2(22, 95), Vector2(9, 89)]
 ## Motions that play once and should not be cut short by walking.
 const ONCE := ["attack", "skill", "special", "hurt"]
 
@@ -27,10 +28,6 @@ var land := -1
 var scroll := 0.0
 var t := 0.0
 var running := true
-var sky_s: Sprite2D
-var far_s: Sprite2D
-var mid_s: Sprite2D
-var ground_s: Sprite2D
 var actors: Node2D
 var fx: Node2D
 var hero: Node2D
@@ -72,15 +69,6 @@ func setup(state_: GameState, sfx_: Sfx) -> void:
 	rng.randomize()
 	scale = Vector2(ZOOM, ZOOM)
 	font = load("res://art/fonts/Galmuri7.ttf")
-	sky_s = layer_sprite()
-	sky_s.scale = Vector2(VIEW.x, 1)
-	sky_s.region_enabled = false
-	far_s = layer_sprite()
-	mid_s = layer_sprite()
-	ground_s = layer_sprite()
-	far_s.position.y = Scenery.GROUND_Y - Scenery.FAR_H
-	mid_s.position.y = Scenery.GROUND_Y - Scenery.MID_H
-	ground_s.position.y = Scenery.GROUND_Y
 	actors = Node2D.new()
 	actors.y_sort_enabled = true
 	add_child(actors)
@@ -101,23 +89,15 @@ func setup(state_: GameState, sfx_: Sfx) -> void:
 	fade.color = Color(1, 1, 1, 0)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fade)
-	banner = label_node(16)
+	banner = label_node(12)
 	banner.size = Vector2(VIEW.x, 20)
-	banner.position = Vector2(0, 26)
+	banner.position = Vector2(0, 62)
 	banner.modulate.a = 0.0
 	add_child(banner)
 	for id in GameState.SKILLS:
 		cooldowns[id] = 0.0
 		active[id] = 0.0
 	set_land(GameState.land_of(state.stage), false)
-
-
-func layer_sprite() -> Sprite2D:
-	var s := Sprite2D.new()
-	s.centered = false
-	s.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	add_child(s)
-	return s
 
 
 ## A character, standing with its feet on the node's position.
@@ -162,25 +142,10 @@ func set_land(i: int, announce := true) -> void:
 	if i == land:
 		return
 	land = i
-	var d := Scenery.land(i)
-	sky_s.texture = d.sky
-	far_s.texture = d.far
-	mid_s.texture = d.mid
-	ground_s.texture = d.ground
-	update_layers()
 	if announce:
 		fade.color.a = 1.0
 		banner.text = GameState.LANDS[i][0]
 		banner_t = 2.0
-
-
-func update_layers() -> void:
-	far_s.region_enabled = true
-	mid_s.region_enabled = true
-	ground_s.region_enabled = true
-	far_s.region_rect = Rect2(floorf(scroll * 0.2), 0, VIEW.x, Scenery.FAR_H)
-	mid_s.region_rect = Rect2(floorf(scroll * 0.55), 0, VIEW.x, Scenery.MID_H)
-	ground_s.region_rect = Rect2(floorf(scroll), 0, VIEW.x, VIEW.y - Scenery.GROUND_Y)
 
 
 # ------------------------------------------------------------- monsters ---
@@ -296,7 +261,6 @@ func _process(delta: float) -> void:
 
 
 func animate(delta: float) -> void:
-	update_layers()
 	var motion := "run" if running else "idle"
 	pose(hero_body, motion)
 	for a in allies:
@@ -353,7 +317,7 @@ func animate(delta: float) -> void:
 			c.at = node.position
 		else:
 			var k := minf((c.t - 0.35) / 0.4, 1.0)
-			node.position = (c.at as Vector2).lerp(Vector2(8, 6), k * k)
+			node.position = (c.at as Vector2).lerp(Vector2(VIEW.x - 42, 6), k * k)
 			if k >= 1.0:
 				coins.erase(c)
 				node.queue_free()

@@ -67,7 +67,7 @@ func run() -> void:
 	await play(8, 25, [12, 6, 0, 0, 0], 10)
 	await wait(130)
 	await shot("field_boss")
-	await play(40, 400, [200, 180, 150, 120, 60], 10)
+	await play(40, 60, [60, 50, 40, 30, 10], 10)
 	main.state.redeem("PIXELKING")
 	main.show_tab("info")
 	await wait(140)

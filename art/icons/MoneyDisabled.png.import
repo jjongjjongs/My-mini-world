@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ygskt7thsuh3"
-path="res://.godot/imported/snow.png-ebd42e4ef60d37e4f6f812fe71ef3c55.ctex"
+uid="uid://cmdcd6xepcur6"
+path="res://.godot/imported/MoneyDisabled.png-521f8c3f3c9145db4b2bb88bf895377c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://docs/images/snow.png"
-dest_files=["res://.godot/imported/snow.png-ebd42e4ef60d37e4f6f812fe71ef3c55.ctex"]
+source_file="res://art/icons/MoneyDisabled.png"
+dest_files=["res://.godot/imported/MoneyDisabled.png-521f8c3f3c9145db4b2bb88bf895377c.ctex"]
 
 [params]
 

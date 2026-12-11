@@ -150,6 +150,11 @@ static func land_of(s: int) -> int:
 	return ((s - 1) / 10) % LANDS.size()
 
 
+## The painted background of stage `s`: the place of its boss.
+static func backdrop(s: int) -> String:
+	return "res://art/backgrounds/%s.png" % boss_of(s)[0]
+
+
 ## The boss at the end of stage `s`: [sprite, name].
 static func boss_of(s: int) -> Array:
 	if s % (10 * LANDS.size()) == 0:
