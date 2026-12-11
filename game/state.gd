@@ -353,6 +353,23 @@ func enhance_weapon(id: int) -> bool:
 	return true
 
 
+## Enhances every weapon as far as its copies allow. Returns the levels gained.
+func enhance_all() -> int:
+	var gained := 0
+	for id in weapons.keys():
+		while enhance_weapon(id):
+			gained += 1
+	return gained
+
+
+func enhanceable() -> int:
+	var n := 0
+	for id in weapons.keys():
+		if can_enhance(id):
+			n += 1
+	return n
+
+
 ## Opens the forge chest `n` times (1 or 10) for diamonds. Returns the
 ## weapons found, or [] without enough diamonds.
 func open_chest(n: int, rng: RandomNumberGenerator) -> Array:

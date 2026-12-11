@@ -52,6 +52,13 @@ var drag_press := false
 var dragging := false
 var drag_target: Control = null
 var fling := 0.0
+var hold_button: Button = null
+var hold_action := Callable()
+var hold_t := 0.0
+var hold_count := 0
+const HOLD_DELAY := 0.4
+const HOLD_EVERY := 0.15
+const HOLD_FASTEST := 0.03
 const DRAG_START := 14.0
 var tab := "hero"
 var amount := 1
@@ -544,7 +551,7 @@ func add_row(key: Variant) -> void:
 	buy.add_theme_constant_override("icon_max_width", 24)
 	buy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	buy.pressed.connect(func(): buy_row(key))
+	hold_repeat(buy, func(): buy_row(key))
 	row.add_child(buy)
 	rows.append({"key": key, "title": title, "level": lvl, "info": info, "arrow": arrow, "next": next, "buy": buy, "panel": p})
 
@@ -645,7 +652,7 @@ func ally_text(i: int, short := false) -> String:
 
 
 ## A title with an icon on the left and a counter pill on the right.
-func tab_header(title: String, icon: Texture2D, count_icon: Texture2D, count: String) -> void:
+func tab_header(title: String, icon: Texture2D, count_icon: Texture2D, count: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	content.add_child(row)
@@ -657,6 +664,7 @@ func tab_header(title: String, icon: Texture2D, count_icon: Texture2D, count: St
 	var c := Ui.capsule(Ui.picture(count_icon, 30), v, 170)
 	c.add_theme_stylebox_override("panel", Ui.flat(Ui.NAVY_DEEP, 22, 0, 2, Ui.CARD_EDGE))
 	row.add_child(c)
+	return row
 
 
 ## The tile colour of a weapon grade.
@@ -671,8 +679,8 @@ static func weapon_pic(id: int) -> Texture2D:
 func build_weapons() -> void:
 	if picked < 0 or not state.owns(picked):
 		picked = state.weapon
-	tab_header("무기", Ui.pic("Guard"), Ui.pic("BookLight"), "도감 %d/50" % state.weapons.size())
-	weapon_card(picked)
+	var head := tab_header("무기", Ui.pic("Guard"), Ui.pic("BookLight"), "도감 %d/50" % state.weapons.size())
+	head.add_child(enhance_all_button())
 	chest_banner()
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -755,6 +763,21 @@ func weapon_card(id: int, parent: Control = null) -> void:
 			save_game()
 			weapon_changed(id))
 	right.add_child(up)
+
+
+## 일괄 강화: enhances every weapon its copies allow, beside the 도감 count.
+func enhance_all_button() -> Button:
+	var all := Ui.button("일괄 강화", Ui.GREEN, Vector2(118, 50), 20)
+	all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	all.disabled = state.enhanceable() == 0
+	all.pressed.connect(func():
+		var gained := state.enhance_all()
+		if gained > 0:
+			sfx.play("boss")
+			toast("무기 %d번 강화했어요!" % gained)
+			save_game()
+		show_tab("weapons"))
+	return all
 
 
 ## After equipping or enhancing: redraw the tab where it was scrolled to,
@@ -1114,6 +1137,41 @@ func ask_coupon() -> void:
 	field.grab_focus.call_deferred()
 
 
+# ---------------------------------------------------------- hold to buy ---
+
+## A tap does `action` once; holding the button keeps doing it, faster and
+## faster, until the finger lifts (or the button can't any more).
+func hold_repeat(b: Button, action: Callable) -> void:
+	b.button_down.connect(func():
+		hold_button = b
+		hold_action = action
+		hold_t = HOLD_DELAY
+		hold_count = 0)
+	b.pressed.connect(func():
+		# The lift after a hold has already bought enough.
+		if hold_button == b and hold_count > 0:
+			hold_button = null
+			return
+		hold_button = null
+		action.call())
+
+
+func tick_hold(delta: float) -> void:
+	if hold_button == null:
+		return
+	# The lift (and its `pressed`) comes before this, in the input.
+	if not is_instance_valid(hold_button) or not hold_button.is_pressed() or hold_button.disabled or dragging:
+		hold_button = null
+		return
+	hold_t -= delta
+	while hold_t <= 0.0:
+		hold_count += 1
+		hold_action.call()
+		hold_t += maxf(HOLD_FASTEST, HOLD_EVERY * pow(0.85, hold_count))
+		if not is_instance_valid(hold_button) or hold_button.disabled:
+			break
+
+
 # ------------------------------------------------------------- dragging ---
 
 ## Drags the list from wherever the finger lands. A press that turns into a
@@ -1161,6 +1219,7 @@ func let_go(c: Control) -> void:
 
 func _process(delta: float) -> void:
 	state.top_up()
+	tick_hold(delta)
 	if not dragging and absf(fling) > 20.0:
 		scroll.scroll_vertical += roundi(fling * delta)
 		fling *= exp(-4.0 * delta)

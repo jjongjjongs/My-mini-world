@@ -114,6 +114,9 @@ func run() -> void:
 	check(w.equip_weapon(best) and w.weapon_bonus() >= before, "equipping a better weapon")
 	check(not w.equip_weapon(49) or w.owns(49), "only weapons you own")
 	w.weapons[3] = [1 + GameState.COPIES_TO_ENHANCE, 0]
+	var w2 := GameState.new()
+	w2.weapons = {0: [7, 0], 5: [4, 4], 9: [2, 0]}
+	check(w2.enhanceable() == 2 and w2.enhance_all() == 3 and w2.weapon_level(0) == 2 and w2.weapons[0][0] == 1 and w2.weapon_level(5) == 5 and w2.enhanceable() == 0, "일괄 강화 enhances everything it can")
 	check(w.enhance_weapon(3) and w.weapon_level(3) == 1 and w.spares(3) == 0 and not w.can_enhance(3), "three copies enhance a weapon")
 	check(GameState.weapon_power(45, 0, true) > GameState.weapon_power(5, 0, true), "better grades give more")
 	var wc := GameState.new()
@@ -280,6 +283,15 @@ func run() -> void:
 	await frames(1)
 	var tiles: Array = main.content.find_children("*", "GridContainer", true, false)
 	check(tiles.size() == 1 and tiles[0].get_child_count() == 50, "the weapons tab shows all fifty")
+	st.weapons[3] = [4, 0]
+	main.show_tab("weapons")
+	await frames(1)
+	var all_buttons: Array = main.content.find_children("*", "Button", true, false).filter(func(x): return x.text == "일괄 강화")
+	check(all_buttons.size() == 1 and not all_buttons[0].disabled, "the weapons tab has 일괄 강화")
+	all_buttons[0].pressed.emit()
+	await frames(1)
+	check(st.weapon_level(3) == 1, "일괄 강화 from the menu")
+	tiles = main.content.find_children("*", "GridContainer", true, false)
 	# Dragging the list from on top of a weapon scrolls it and picks nothing.
 	Input.use_accumulated_input = false
 	var tile: Button = tiles[0].get_child(0)
@@ -309,7 +321,15 @@ func run() -> void:
 	at = buy.get_global_rect().get_center()
 	await mouse(at, true)
 	await mouse(at, false)
-	check(st.level("atk") > lv0, "a tap on 강화 still buys")
+	check(st.level("atk") == lv0 + main.amount, "a tap on 강화 buys once")
+	var lv1 := st.level("atk")
+	await mouse(at, true)
+	await frames(60)
+	await mouse(at, false)
+	check(st.level("atk") >= lv1 + 5 * main.amount, "holding 강화 keeps buying")
+	var lv2 := st.level("atk")
+	await frames(10)
+	check(st.level("atk") == lv2, "letting go stops it")
 	main.fling = 0.0
 	st.weapons[45] = [1, 0]
 	main.show_tab("weapons")

@@ -66,7 +66,7 @@ func run() -> void:
 	await shot("rebirth")
 	await play(45, 120, [60, 50, 40, 30, 0])
 	var w: GameState = main.state
-	w.weapons = {0: [3, 2], 1: [2, 1], 12: [4, 1], 13: [1, 0], 24: [2, 0], 26: [1, 3], 31: [2, 1], 38: [4, 2]}
+	w.weapons = {0: [3, 2], 1: [5, 1], 12: [4, 1], 13: [1, 0], 24: [2, 0], 26: [1, 3], 31: [2, 1], 38: [4, 2]}
 	w.weapon = 38
 	w.gems = 3200
 	main.picked = 38
